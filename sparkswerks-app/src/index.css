@@ -12,3 +12,41 @@ body,
 :root {
   color-scheme: light;
 }
+
+/* Printing an estimate or invoice: hide the app and let the document flow onto the page. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body,
+  #root {
+    height: auto !important;
+    background: #fff !important;
+  }
+  .app-root,
+  .app-content,
+  .app-content > * {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .print-overlay {
+    position: static !important;
+    overflow: visible !important;
+    background: #fff !important;
+    animation: none !important;
+  }
+  .print-sheet {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

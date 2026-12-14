@@ -11,6 +11,10 @@ import {
   CheckCircle2, CircuitBoard, Smartphone, Home, Briefcase, FileSignature, 
   PenTool, CreditCard, PieChart, Users, ArrowRight, UserPlus, Pencil
 } from 'lucide-react';
+import { storageAvailable, usePersistentState } from './lib/storage.js';
+import { DEFAULT_COMPANY, money, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
+import FinancialsView from './financials/FinancialsView.jsx';
+import { MoneyTile } from './financials/ui.jsx';
 
 // --- CONSTANTS & CONFIGURATION ---
 
@@ -110,53 +114,6 @@ const PANEL_MANUFACTURERS = [
   "Square D QOB", "General Electric THQB", "Eaton BAB/GHB", "Siemens B type", "Square D I-Line"
 ];
 
-// --- SAVING (browser storage) ---
-// Business data is kept in this browser's localStorage so it survives a refresh.
-// It is per device and per browser: it does not sync anywhere.
-
-const STORAGE_PREFIX = 'sparkswerks.v1.';
-
-const storageAvailable = (() => {
-  try {
-    const probe = STORAGE_PREFIX + 'probe';
-    window.localStorage.setItem(probe, '1');
-    window.localStorage.removeItem(probe);
-    return true;
-  } catch (err) {
-    return false;
-  }
-})();
-
-const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-const loadSaved = (key, fallback) => {
-  if (!storageAvailable) return fallback;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
-    if (raw === null) return fallback;
-    const saved = JSON.parse(raw);
-    // Keep any keys a newer version of the app has added to an object-shaped default.
-    if (isPlainObject(fallback) && isPlainObject(saved)) return { ...fallback, ...saved };
-    if (Array.isArray(fallback) !== Array.isArray(saved)) return fallback;
-    return saved;
-  } catch (err) {
-    return fallback;
-  }
-};
-
-const usePersistentState = (key, initial) => {
-  const [value, setValue] = useState(() => loadSaved(key, typeof initial === 'function' ? initial() : initial));
-  useEffect(() => {
-    if (!storageAvailable) return;
-    try {
-      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
-    } catch (err) {
-      // Storage is full or was switched off mid-session; keep working from memory.
-    }
-  }, [key, value]);
-  return [value, setValue];
-};
-
 const INITIAL_WALLS = [
   { id: 'w1', type: 'wall', x1: 60, y1: 60, x2: 560, y2: 60, width: 6 },
   { id: 'w2', type: 'wall', x1: 560, y1: 60, x2: 560, y2: 460, width: 6 },
@@ -202,7 +159,7 @@ const Ruler = ({ position, pan, scale, size }) => {
 }
 
 const Toast = ({ message, onClose }) => (
-  <div className="fixed top-4 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-lg shadow-xl z-[100] animate-in slide-in-from-top fade-in flex items-center gap-3">
+  <div className="no-print fixed top-4 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-lg shadow-xl z-[100] animate-in slide-in-from-top fade-in flex items-center gap-3 w-max max-w-[92vw]">
     <CheckCircle2 className="text-green-400" size={20} />
     <span className="font-medium text-sm">{message}</span>
     <button onClick={onClose} className="ml-2 hover:bg-slate-700 p-1 rounded-full"><X size={14}/></button>
@@ -215,22 +172,20 @@ export default function SparkswerksBusinessSuite() {
   // Navigation State
   const [currentView, setCurrentView] = useState('dashboard'); // dashboard, planner, financials, operations
   const [operationsView, setOperationsView] = useState('contracts'); // contracts, inspections, inventory
-  const [financialView, setFinancialView] = useState('estimates'); // estimates, invoices, bookkeeping
+  const [financialView, setFinancialView] = useState('estimates'); // clients, estimates, invoices, items, bookkeeping
   const [notification, setNotification] = useState(null);
   
   // Project State (Shared)
   const [projectName, setProjectName] = useState('New Project');
   
   // DATA STATE
-  const [clients, setClients] = usePersistentState('clients', INITIAL_CLIENTS);
-  const [selectedClient, setSelectedClient] = usePersistentState('selectedClient', INITIAL_CLIENTS[0]);
-  const [serviceItems, setServiceItems] = usePersistentState('serviceItems', INITIAL_SERVICE_ITEMS);
+  const [clients, setClients] = usePersistentState('clients', INITIAL_CLIENTS, normalizeClients);
+  const [contractClientId, setContractClientId] = usePersistentState('contractClientId', null);
+  const contractClient = clients.find(c => String(c.id) === String(contractClientId)) || clients[0];
+  const [serviceItems, setServiceItems] = usePersistentState('serviceItems', INITIAL_SERVICE_ITEMS, normalizeItems);
+  const [company, setCompany] = usePersistentState('company', DEFAULT_COMPANY);
   const [contractClauses, setContractClauses] = usePersistentState('contractClauses', INITIAL_CONTRACT_CLAUSES);
   
-  // CLIENT MANAGER STATE
-  const [isClientManagerOpen, setIsClientManagerOpen] = useState(false);
-  const [newClientData, setNewClientData] = useState({ name: '', address: '', phone: '', email: '' });
-
   // Planner State
   const [floorData, setFloorData] = usePersistentState('floorData', { basement: [], main: INITIAL_WALLS, second: [], third: [], attic: [] });
   const [activeFloor, setActiveFloor] = useState('main');
@@ -249,15 +204,12 @@ export default function SparkswerksBusinessSuite() {
   const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
 
   // Financials State
-  const [estimates, setEstimates] = usePersistentState('estimates', []);
-  const [currentEstimate, setCurrentEstimate] = usePersistentState('currentEstimate', { items: [], total: 0 });
-  const [invoices, setInvoices] = usePersistentState('invoices', []);
+  const [estimates, setEstimates] = usePersistentState('estimates', [], normalizeEstimates);
+  const [invoices, setInvoices] = usePersistentState('invoices', [], normalizeInvoices);
   const [bookkeepingEntries, setBookkeepingEntries] = usePersistentState('bookkeepingEntries', [
       { id: 1, date: '2025-01-02', desc: 'Home Depot - Materials', amount: -450.00, type: 'expense' },
       { id: 2, date: '2025-01-05', desc: 'Gas Station', amount: -65.00, type: 'expense' }
   ]);
-  const [newExpense, setNewExpense] = useState({ desc: '', amount: '', date: new Date().toISOString().split('T')[0] });
-  const [customItem, setCustomItem] = useState({ name: '', cost: '' });
 
   // Operations - Inspection/Audit State
   const [maintenanceTab, setMaintenanceTab] = useState('rooms');
@@ -289,20 +241,8 @@ export default function SparkswerksBusinessSuite() {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  // --- CLIENT LOGIC ---
-  const handleSaveClient = () => {
-      if(!newClientData.name) return;
-      const newClient = { ...newClientData, id: Date.now() };
-      setClients([...clients, newClient]);
-      if(clients.length === 0) setSelectedClient(newClient);
-      setNewClientData({ name: '', address: '', phone: '', email: '' });
-      showToast("Client Added");
-  };
-
-  const handleDeleteClient = (id) => {
-      setClients(clients.filter(c => c.id !== id));
-      if(selectedClient.id === id && clients.length > 1) setSelectedClient(clients.find(c => c.id !== id));
-  };
+  const sales = salesSummary(estimates, invoices);
+  const openFinancials = (section) => { setFinancialView(section); setCurrentView('financials'); };
 
   // --- PLANNER LOGIC ---
   useLayoutEffect(() => {
@@ -364,73 +304,6 @@ export default function SparkswerksBusinessSuite() {
     if (isPanning) { setIsPanning(false); return; }
     if (drawingWall) { if (drawingWall.x1 !== drawingWall.x2 || drawingWall.y1 !== drawingWall.y2) updateElements(prev => [...prev, { ...drawingWall, id: Date.now().toString(), type: 'wall', width: 6 }]); setDrawingWall(null); } 
     else if (drawingWire) { if (drawingWire.x1 !== drawingWire.x2 || drawingWire.y1 !== drawingWire.y2) updateElements(prev => [...prev, { ...drawingWire, id: Date.now().toString(), type: 'wire' }]); setDrawingWire(null); }
-  };
-
-  // --- FINANCIAL HELPERS ---
-  const addToEstimate = (item) => {
-      setCurrentEstimate(prev => ({
-          ...prev,
-          items: [...prev.items, { ...item, uniqueId: Date.now() }],
-          total: prev.total + item.cost
-      }));
-  };
-
-  const addCustomItemToEstimate = () => {
-      if(!customItem.name || !customItem.cost) return;
-      addToEstimate({ id: `cust_${Date.now()}`, name: customItem.name, cost: parseFloat(customItem.cost) });
-      setCustomItem({ name: '', cost: '' });
-  };
-
-  const removeFromEstimate = (uniqueId, cost) => {
-      setCurrentEstimate(prev => ({
-          ...prev,
-          items: prev.items.filter(i => i.uniqueId !== uniqueId),
-          total: prev.total - cost
-      }));
-  };
-
-  const saveEstimate = () => {
-      if (currentEstimate.items.length === 0) return;
-      setEstimates([...estimates, { id: Date.now(), client: selectedClient.name, date: new Date().toLocaleDateString(), total: currentEstimate.total, status: 'Pending', items: currentEstimate.items }]);
-      setCurrentEstimate({ items: [], total: 0 });
-      showToast("Estimate Saved!");
-  };
-
-  const convertToInvoice = (estimateId) => {
-      const est = estimates.find(e => e.id === estimateId);
-      if (est) {
-          setInvoices([...invoices, { ...est, id: Date.now(), status: 'Unpaid', dueDate: new Date(Date.now() + 12096e5).toLocaleDateString() }]);
-          setEstimates(estimates.map(e => e.id === estimateId ? { ...e, status: 'Invoiced' } : e));
-          showToast("Converted to Invoice!");
-      }
-  };
-
-  const markInvoicePaid = (invId) => {
-      const inv = invoices.find(i => i.id === invId);
-      if(inv && inv.status !== 'Paid') {
-          setInvoices(invoices.map(i => i.id === invId ? { ...i, status: 'Paid' } : i));
-          setBookkeepingEntries(prev => [...prev, {
-              id: Date.now(),
-              date: new Date().toISOString().split('T')[0],
-              desc: `Payment: Inv #${inv.id} (${inv.client})`,
-              amount: inv.total,
-              type: 'income'
-          }]);
-          showToast("Payment Logged to Bookkeeping");
-      }
-  };
-
-  const addExpense = () => {
-      if(!newExpense.desc || !newExpense.amount) return;
-      setBookkeepingEntries([...bookkeepingEntries, { 
-          id: Date.now(), 
-          date: newExpense.date, 
-          desc: newExpense.desc, 
-          amount: -Math.abs(parseFloat(newExpense.amount)), 
-          type: 'expense' 
-      }]);
-      setNewExpense({ desc: '', amount: '', date: new Date().toISOString().split('T')[0] });
-      showToast("Expense Logged");
   };
 
   // --- OPERATIONS HELPERS (CONTRACTS) ---
@@ -522,6 +395,13 @@ export default function SparkswerksBusinessSuite() {
               <p className="text-slate-500">Business Overview for {new Date().toLocaleDateString()}</p>
           </div>
 
+          <div className="col-span-full grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="hub-figures">
+              <MoneyTile label="Open estimates" tone="blue" amount={money(sales.openEstimates.amount)} sub={`${sales.openEstimates.count} waiting`} onClick={() => openFinancials('estimates')} />
+              <MoneyTile label="Unpaid invoices" tone="amber" amount={money(sales.unpaid.amount)} sub={`${sales.unpaid.count} open`} onClick={() => openFinancials('invoices')} />
+              <MoneyTile label="Overdue" tone="red" amount={money(sales.overdue.amount)} sub={`${sales.overdue.count} late`} onClick={() => openFinancials('invoices')} />
+              <MoneyTile label="Paid, last 30 days" tone="green" amount={money(sales.paid30.amount)} sub={`${sales.paid30.count} payment${sales.paid30.count === 1 ? '' : 's'}`} onClick={() => openFinancials('bookkeeping')} />
+          </div>
+
           <button onClick={() => setCurrentView('planner')} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col gap-4 group">
               <div className="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center group-hover:scale-110 transition"><PenTool size={24}/></div>
               <div className="text-left">
@@ -534,7 +414,7 @@ export default function SparkswerksBusinessSuite() {
               <div className="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center group-hover:scale-110 transition"><DollarSign size={24}/></div>
               <div className="text-left">
                   <h3 className="font-bold text-lg text-slate-800">Financials</h3>
-                  <p className="text-sm text-slate-500">Estimates, Invoices & Bookkeeping.</p>
+                  <p className="text-sm text-slate-500">Clients, Estimates, Invoices & Bookkeeping.</p>
               </div>
           </button>
 
@@ -552,214 +432,6 @@ export default function SparkswerksBusinessSuite() {
                   <p className="text-slate-300 text-sm">Get unlimited invoices and AI features.</p>
               </div>
               <button className="shrink-0 bg-yellow-500 text-slate-900 px-6 py-2 rounded-lg font-bold hover:bg-yellow-400 transition shadow-lg">Subscribe $29/mo</button>
-          </div>
-      </div>
-  );
-
-  const renderFinancials = () => (
-      <div className="flex flex-col md:flex-row h-full bg-slate-50">
-          <aside className="shrink-0 md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-2 md:p-4 flex md:flex-col gap-2 overflow-x-auto">
-              <h2 className="hidden md:block font-bold text-slate-400 text-xs uppercase mb-2">Finance Modules</h2>
-              <button onClick={() => setFinancialView('estimates')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${financialView === 'estimates' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><FileText size={18}/> Estimates</button>
-              <button onClick={() => setFinancialView('invoices')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${financialView === 'invoices' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><CreditCard size={18}/> Invoices</button>
-              <button onClick={() => setFinancialView('bookkeeping')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${financialView === 'bookkeeping' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><PieChart size={18}/> Bookkeeping</button>
-          </aside>
-          
-          <div className="flex-1 min-h-0 min-w-0 p-3 sm:p-6 overflow-y-auto">
-              {/* ESTIMATE BUILDER */}
-              {financialView === 'estimates' && (
-              <>
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 mb-6">
-                      <div className="flex justify-between items-start mb-6">
-                          <div>
-                              <h2 className="text-2xl font-bold text-slate-800">New Estimate</h2>
-                              <div className="flex items-center gap-2 mt-2">
-                                  <span className="text-sm text-slate-500">Client:</span>
-                                  <select className="border rounded p-1 text-sm font-bold" value={selectedClient.id} onChange={(e) => setSelectedClient(clients.find(c => c.id === parseInt(e.target.value)))}>
-                                      {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                  </select>
-                              </div>
-                          </div>
-                          <div className="text-right">
-                              <p className="text-sm text-slate-500 uppercase">Estimated Total</p>
-                              <p className="text-3xl font-bold text-green-600">${currentEstimate.total.toFixed(2)}</p>
-                          </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                          <div>
-                              <h3 className="font-bold text-slate-700 mb-3 flex items-center gap-2"><MousePointer size={16}/> Quick Add Items (Click to Add)</h3>
-                              <div className="grid grid-cols-2 gap-2 mb-4">
-                                  {serviceItems.map(item => (
-                                      <button key={item.id} onClick={() => addToEstimate(item)} className="p-3 border border-slate-200 rounded-lg hover:border-blue-500 hover:bg-blue-50 transition text-left group">
-                                          <div className="font-bold text-sm text-slate-700 group-hover:text-blue-700">{item.name}</div>
-                                          <div className="text-xs text-slate-500">${item.cost}</div>
-                                      </button>
-                                  ))}
-                              </div>
-                              {/* Custom Item Adder */}
-                              <div className="bg-slate-50 p-3 rounded border border-slate-200">
-                                  <h4 className="text-xs font-bold text-slate-500 mb-2 uppercase">Add Custom Item</h4>
-                                  <div className="flex gap-2">
-                                      <input className="flex-1 min-w-0 p-2 border rounded text-sm" placeholder="Item Name" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})}/>
-                                      <input className="w-20 p-2 border rounded text-sm" placeholder="$ Cost" type="number" value={customItem.cost} onChange={e => setCustomItem({...customItem, cost: e.target.value})}/>
-                                      <button onClick={addCustomItemToEstimate} className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700"><Plus size={16}/></button>
-                                  </div>
-                              </div>
-                          </div>
-
-                          <div className="bg-slate-50 rounded-lg p-4 border border-slate-200">
-                              <h3 className="font-bold text-slate-700 mb-3">Line Items</h3>
-                              {currentEstimate.items.length === 0 ? (
-                                  <div className="text-center py-8 text-slate-400 italic">No items added. Click items on the left.</div>
-                              ) : (
-                                  <div className="space-y-2 max-h-[300px] overflow-y-auto">
-                                      {currentEstimate.items.map((item, idx) => (
-                                          <div key={item.uniqueId} className="flex justify-between items-center bg-white p-2 rounded border border-slate-200 shadow-sm">
-                                              <span className="text-sm font-medium">{item.name}</span>
-                                              <div className="flex items-center gap-3">
-                                                  <span className="text-sm font-bold">${item.cost}</span>
-                                                  <button onClick={() => removeFromEstimate(item.uniqueId, item.cost)} className="text-red-400 hover:text-red-600"><Trash2 size={14}/></button>
-                                              </div>
-                                          </div>
-                                      ))}
-                                  </div>
-                              )}
-                              <div className="mt-4 pt-4 border-t border-slate-200 flex justify-end">
-                                  <button onClick={saveEstimate} className="bg-blue-600 text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2"><Save size={16}/> Save Estimate</button>
-                              </div>
-                          </div>
-                      </div>
-                  </div>
-
-                  <h3 className="font-bold text-slate-700 mb-4">Recent Estimates</h3>
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-                      <table className="w-full text-sm text-left">
-                          <thead className="bg-slate-100 text-slate-500 uppercase font-bold text-xs">
-                              <tr>
-                                  <th className="p-4">Date</th>
-                                  <th className="p-4">Client</th>
-                                  <th className="p-4">Total</th>
-                                  <th className="p-4">Status</th>
-                                  <th className="p-4 text-right">Action</th>
-                              </tr>
-                          </thead>
-                          <tbody>
-                              {estimates.length === 0 && <tr><td colSpan="5" className="p-8 text-center text-slate-400">No estimates found.</td></tr>}
-                              {estimates.map(est => (
-                                  <tr key={est.id} className="border-b border-slate-50 hover:bg-slate-50">
-                                      <td className="p-4">{est.date}</td>
-                                      <td className="p-4 font-bold">{est.client}</td>
-                                      <td className="p-4">${est.total}</td>
-                                      <td className="p-4"><span className={`px-2 py-1 rounded-full text-xs font-bold ${est.status === 'Invoiced' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>{est.status}</span></td>
-                                      <td className="p-4 text-right">
-                                          {est.status !== 'Invoiced' && <button onClick={() => convertToInvoice(est.id)} className="text-blue-600 hover:underline font-bold text-xs">Convert to Invoice</button>}
-                                      </td>
-                                  </tr>
-                              ))}
-                          </tbody>
-                      </table>
-                  </div>
-              </>
-              )}
-
-              {/* INVOICES VIEW */}
-              {financialView === 'invoices' && (
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-                      <div className="p-6 border-b border-slate-200">
-                          <h2 className="text-2xl font-bold text-slate-800">Invoices</h2>
-                      </div>
-                      <table className="w-full text-sm text-left">
-                          <thead className="bg-slate-100 text-slate-500 uppercase font-bold text-xs">
-                              <tr>
-                                  <th className="p-4">Invoice #</th>
-                                  <th className="p-4">Client</th>
-                                  <th className="p-4">Due Date</th>
-                                  <th className="p-4">Amount</th>
-                                  <th className="p-4">Status</th>
-                                  <th className="p-4 text-right">Action</th>
-                              </tr>
-                          </thead>
-                          <tbody>
-                              {invoices.length === 0 && <tr><td colSpan="6" className="p-8 text-center text-slate-400">No invoices yet. Create an estimate first.</td></tr>}
-                              {invoices.map(inv => (
-                                  <tr key={inv.id} className="border-b border-slate-50 hover:bg-slate-50">
-                                      <td className="p-4">#{inv.id}</td>
-                                      <td className="p-4 font-bold">{inv.client}</td>
-                                      <td className="p-4">{inv.dueDate}</td>
-                                      <td className="p-4">${inv.total}</td>
-                                      <td className="p-4"><span className={`px-2 py-1 rounded-full text-xs font-bold ${inv.status === 'Paid' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{inv.status}</span></td>
-                                      <td className="p-4 text-right">
-                                          {inv.status !== 'Paid' && <button onClick={() => markInvoicePaid(inv.id)} className="bg-green-600 text-white px-3 py-1 rounded text-xs font-bold hover:bg-green-700">Mark Paid</button>}
-                                      </td>
-                                  </tr>
-                              ))}
-                          </tbody>
-                      </table>
-                  </div>
-              )}
-
-              {/* BOOKKEEPING VIEW */}
-              {financialView === 'bookkeeping' && (
-                  <div className="space-y-6">
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                          <div className="bg-green-100 p-6 rounded-xl border border-green-200">
-                              <h3 className="text-green-800 text-xs font-bold uppercase mb-1">Total Income</h3>
-                              <p className="text-3xl font-bold text-green-900">${bookkeepingEntries.filter(e => e.type === 'income').reduce((acc, curr) => acc + curr.amount, 0).toFixed(2)}</p>
-                          </div>
-                          <div className="bg-red-100 p-6 rounded-xl border border-red-200">
-                              <h3 className="text-red-800 text-xs font-bold uppercase mb-1">Total Expenses</h3>
-                              <p className="text-3xl font-bold text-red-900">${Math.abs(bookkeepingEntries.filter(e => e.type === 'expense').reduce((acc, curr) => acc + curr.amount, 0)).toFixed(2)}</p>
-                          </div>
-                          <div className="bg-white p-6 rounded-xl border border-slate-200">
-                              <h3 className="text-slate-500 text-xs font-bold uppercase mb-1">Net Profit</h3>
-                              <p className="text-3xl font-bold text-slate-800">${bookkeepingEntries.reduce((acc, curr) => acc + curr.amount, 0).toFixed(2)}</p>
-                          </div>
-                      </div>
-
-                      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                          <h3 className="font-bold text-slate-800 mb-4">Log New Expense</h3>
-                          <div className="flex flex-col sm:flex-row gap-4 sm:items-end bg-slate-50 p-4 rounded-lg">
-                              <div className="flex-1">
-                                  <label className="text-xs font-bold text-slate-500 uppercase">Description</label>
-                                  <input className="w-full p-2 border rounded text-sm" placeholder="e.g. Home Depot" value={newExpense.desc} onChange={e => setNewExpense({...newExpense, desc: e.target.value})}/>
-                              </div>
-                              <div className="sm:w-32">
-                                  <label className="text-xs font-bold text-slate-500 uppercase">Amount</label>
-                                  <input type="number" className="w-full p-2 border rounded text-sm" placeholder="0.00" value={newExpense.amount} onChange={e => setNewExpense({...newExpense, amount: e.target.value})}/>
-                              </div>
-                              <div className="sm:w-40">
-                                  <label className="text-xs font-bold text-slate-500 uppercase">Date</label>
-                                  <input type="date" className="w-full p-2 border rounded text-sm" value={newExpense.date} onChange={e => setNewExpense({...newExpense, date: e.target.value})}/>
-                              </div>
-                              <button onClick={addExpense} className="bg-slate-800 text-white px-4 py-2 rounded text-sm font-bold hover:bg-slate-700">Add Entry</button>
-                          </div>
-                      </div>
-
-                      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
-                          <table className="w-full text-sm text-left">
-                              <thead className="bg-slate-100 text-slate-500 uppercase font-bold text-xs">
-                                  <tr>
-                                      <th className="p-4">Date</th>
-                                      <th className="p-4">Description</th>
-                                      <th className="p-4 text-right">Amount</th>
-                                  </tr>
-                              </thead>
-                              <tbody>
-                                  {bookkeepingEntries.sort((a,b) => new Date(b.date) - new Date(a.date)).map(entry => (
-                                      <tr key={entry.id} className="border-b border-slate-50 hover:bg-slate-50">
-                                          <td className="p-4">{entry.date}</td>
-                                          <td className="p-4 font-bold">{entry.desc}</td>
-                                          <td className={`p-4 text-right font-bold ${entry.amount > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                              {entry.amount > 0 ? '+' : ''}${entry.amount.toFixed(2)}
-                                          </td>
-                                      </tr>
-                                  ))}
-                              </tbody>
-                          </table>
-                      </div>
-                  </div>
-              )}
           </div>
       </div>
   );
@@ -787,10 +459,10 @@ export default function SparkswerksBusinessSuite() {
                       </div>
                       <div className="text-center mb-8">
                           <h2 className="text-2xl font-bold text-slate-900">Service Agreement</h2>
-                          <p className="text-slate-500">Sparkswerks Electric LLC</p>
+                          <p className="text-slate-500">{company.name}</p>
                       </div>
                       <div className="mb-6 bg-slate-50 p-4 rounded border border-slate-200">
-                          <div className="flex justify-between mb-2"><span className="font-bold">Client:</span><span>{selectedClient.name}</span></div>
+                          <div className="flex justify-between items-center gap-3 mb-2"><span className="font-bold">Client:</span>{clients.length === 0 ? <span className="text-slate-400">No clients yet</span> : <select className="border border-slate-300 rounded p-1 text-sm bg-white max-w-[60%]" value={String(contractClient.id)} onChange={(e) => setContractClientId(e.target.value)} aria-label="Contract client">{clients.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}</select>}</div>
                           <div className="flex justify-between"><span className="font-bold">Date:</span><span>{new Date().toLocaleDateString()}</span></div>
                       </div>
                       <div className="space-y-4 mb-8">
@@ -823,7 +495,7 @@ export default function SparkswerksBusinessSuite() {
                           <div className="border-t border-slate-200 pt-6">
                               <div className="flex justify-between items-center">
                                   <div className="flex-1 min-w-0 mr-3 border-b-2 border-slate-300 pb-2">
-                                      {contractSigned ? <span className="font-script text-2xl text-blue-600">John Doe</span> : <span className="text-slate-400 italic">Sign here...</span>}
+                                      {contractSigned ? <span className="font-script text-2xl text-blue-600">{contractClient?.name || 'Client'}</span> : <span className="text-slate-400 italic">Sign here...</span>}
                                   </div>
                                   <button onClick={() => { setContractSigned(true); showToast("Contract Signed!"); }} disabled={contractSigned} className={`shrink-0 px-4 sm:px-6 py-3 rounded-lg font-bold flex items-center gap-2 ${contractSigned ? 'bg-green-100 text-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}`}>
                                       {contractSigned ? <><CheckSquare size={18}/> Signed</> : <><PenTool size={18}/> Click to Sign</>}
@@ -1095,49 +767,11 @@ export default function SparkswerksBusinessSuite() {
   );
 
   return (
-    <div className="flex flex-col h-dvh bg-slate-50 text-black font-sans overflow-hidden" style={{ colorScheme: 'light' }}>
+    <div className="app-root flex flex-col h-dvh bg-slate-50 text-black font-sans overflow-hidden" style={{ colorScheme: 'light' }}>
       {notification && <Toast message={notification} onClose={() => setNotification(null)} />}
 
-      {/* CLIENT MANAGER MODAL */}
-      {isClientManagerOpen && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-              <div className="bg-white w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-2xl p-4 sm:p-6">
-                  <div className="flex justify-between items-center mb-6">
-                      <h2 className="text-xl font-bold text-slate-800">Client Manager</h2>
-                      <button onClick={() => setIsClientManagerOpen(false)} className="hover:bg-slate-100 p-2 rounded-full"><X size={20}/></button>
-                  </div>
-                  
-                  <div className="bg-slate-50 p-4 rounded-lg mb-6 border border-slate-200">
-                      <h3 className="text-xs font-bold text-slate-500 uppercase mb-3">Add New Client</h3>
-                      <div className="grid grid-cols-1 gap-3">
-                          <input className="p-2 border rounded text-sm" placeholder="Full Name" value={newClientData.name} onChange={e => setNewClientData({...newClientData, name: e.target.value})}/>
-                          <input className="p-2 border rounded text-sm" placeholder="Address" value={newClientData.address} onChange={e => setNewClientData({...newClientData, address: e.target.value})}/>
-                          <div className="flex gap-3">
-                              <input className="flex-1 min-w-0 p-2 border rounded text-sm" placeholder="Email" value={newClientData.email} onChange={e => setNewClientData({...newClientData, email: e.target.value})}/>
-                              <input className="flex-1 min-w-0 p-2 border rounded text-sm" placeholder="Phone" value={newClientData.phone} onChange={e => setNewClientData({...newClientData, phone: e.target.value})}/>
-                          </div>
-                          <button onClick={handleSaveClient} className="bg-blue-600 text-white py-2 rounded font-bold hover:bg-blue-700 flex items-center justify-center gap-2"><UserPlus size={16}/> Save Client</button>
-                      </div>
-                  </div>
-
-                  <div className="max-h-60 overflow-y-auto">
-                      <h3 className="text-xs font-bold text-slate-500 uppercase mb-2">Existing Clients</h3>
-                      {clients.map(client => (
-                          <div key={client.id} className="flex justify-between items-center p-3 hover:bg-slate-50 border-b border-slate-100 last:border-0">
-                              <div>
-                                  <div className="font-bold text-sm text-slate-800">{client.name}</div>
-                                  <div className="text-xs text-slate-500">{client.address}</div>
-                              </div>
-                              <button onClick={() => handleDeleteClient(client.id)} className="text-red-400 hover:text-red-600 p-2"><Trash2 size={16}/></button>
-                          </div>
-                      ))}
-                  </div>
-              </div>
-          </div>
-      )}
-
       {/* GLOBAL HEADER */}
-      <header className="h-16 bg-slate-900 text-white flex items-center justify-between px-4 shadow-md z-30 shrink-0">
+      <header className="no-print h-16 bg-slate-900 text-white flex items-center justify-between px-4 shadow-md z-30 shrink-0">
         <div className="flex items-center gap-3">
           <div className="bg-yellow-500 p-2 rounded text-slate-900 font-bold hidden sm:block">SB</div>
           <div className="flex flex-col">
@@ -1157,20 +791,31 @@ export default function SparkswerksBusinessSuite() {
         </div>
 
         <div className="flex items-center gap-3">
-          <button onClick={() => setIsClientManagerOpen(true)} className="flex items-center gap-2 px-3 py-2 bg-yellow-500 hover:bg-yellow-400 text-slate-900 rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
+          <button onClick={() => openFinancials('clients')} className="flex items-center gap-2 px-3 py-2 bg-yellow-500 hover:bg-yellow-400 text-slate-900 rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
         </div>
       </header>
 
       {/* VIEW ROUTER */}
-      <div className="flex-1 overflow-hidden relative">
+      <div className="app-content flex-1 overflow-hidden relative">
           {currentView === 'dashboard' && renderDashboard()}
           {currentView === 'planner' && renderPlanner()}
-          {currentView === 'financials' && renderFinancials()}
+          {currentView === 'financials' && (
+              <FinancialsView
+                  view={financialView} setView={setFinancialView}
+                  clients={clients} setClients={setClients}
+                  items={serviceItems} setItems={setServiceItems}
+                  estimates={estimates} setEstimates={setEstimates}
+                  invoices={invoices} setInvoices={setInvoices}
+                  entries={bookkeepingEntries} setEntries={setBookkeepingEntries}
+                  company={company} setCompany={setCompany}
+                  showToast={showToast}
+              />
+          )}
           {currentView === 'operations' && renderOperations()}
       </div>
 
       {/* PHONE NAVIGATION */}
-      <nav className="md:hidden shrink-0 grid grid-cols-4 bg-slate-900 border-t border-slate-800 z-30" aria-label="Main">
+      <nav className="no-print md:hidden shrink-0 grid grid-cols-4 bg-slate-900 border-t border-slate-800 z-30" aria-label="Main">
           {NAV_ITEMS.map(({ id, label, Icon }) => (
               <button key={id} onClick={() => setCurrentView(id)} aria-current={currentView === id ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold transition ${currentView === id ? 'text-yellow-400' : 'text-slate-400'}`}>
                   <Icon size={20}/>{label}

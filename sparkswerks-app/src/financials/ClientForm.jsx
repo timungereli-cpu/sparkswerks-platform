@@ -1,0 +1,120 @@
+import React, { useState } from 'react';
+import { CLIENT_STATUSES, CLIENT_TYPES, LEAD_SOURCES, TERMS, normalizeClient, uid } from '../lib/finance.js';
+import { Check, Field, Modal, btn, inputCls } from './ui.jsx';
+
+const AddressFields = ({ value, onChange, label }) => (
+  <div className="grid grid-cols-6 gap-3">
+    <Field label={`${label} street`} className="col-span-6">
+      <input className={inputCls} value={value.street} onChange={(e) => onChange({ ...value, street: e.target.value })} autoComplete="off" />
+    </Field>
+    <Field label="City" className="col-span-6 sm:col-span-3">
+      <input className={inputCls} value={value.city} onChange={(e) => onChange({ ...value, city: e.target.value })} autoComplete="off" />
+    </Field>
+    <Field label="State" className="col-span-3 sm:col-span-1">
+      <input className={inputCls} value={value.state} onChange={(e) => onChange({ ...value, state: e.target.value })} maxLength={20} autoComplete="off" />
+    </Field>
+    <Field label="ZIP" className="col-span-3 sm:col-span-2">
+      <input className={inputCls} value={value.zip} onChange={(e) => onChange({ ...value, zip: e.target.value })} inputMode="numeric" autoComplete="off" />
+    </Field>
+  </div>
+);
+
+// Add or edit a client. Used from the client list and from inside an estimate or invoice.
+export default function ClientForm({ client, defaultTerms, onSave, onClose }) {
+  const isNew = !client;
+  const [form, setForm] = useState(() => normalizeClient(client || { id: uid('cl'), name: '' , status: 'Active' }));
+  const [name, setName] = useState(client?.name || '');
+  const [error, setError] = useState('');
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+
+  const save = (e) => {
+    e.preventDefault();
+    if (!name.trim()) return setError('Enter the name this client should appear under.');
+    onSave({ ...form, name: name.trim() });
+  };
+
+  return (
+    <Modal
+      title={isNew ? 'New client' : 'Edit client'}
+      wide
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={btn.secondary} onClick={onClose}>Cancel</button>
+          <button type="submit" form="client-form" className={btn.primary}>{isNew ? 'Add client' : 'Save client'}</button>
+        </>
+      }
+    >
+      <form id="client-form" onSubmit={save} className="space-y-5">
+        <section className="grid grid-cols-2 gap-3">
+          <Field label="Client display name" className="col-span-2 sm:col-span-1">
+            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Name shown on estimates and invoices" autoFocus />
+          </Field>
+          <Field label="Company" className="col-span-2 sm:col-span-1">
+            <input className={inputCls} value={form.company} onChange={(e) => set({ company: e.target.value })} placeholder="Optional" />
+          </Field>
+          <Field label="Contact person" className="col-span-2 sm:col-span-1">
+            <input className={inputCls} value={form.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="Optional" />
+          </Field>
+          <Field label="Email" className="col-span-2 sm:col-span-1">
+            <input className={inputCls} type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
+          </Field>
+          <Field label="Phone">
+            <input className={inputCls} type="tel" value={form.phone} onChange={(e) => set({ phone: e.target.value })} />
+          </Field>
+          <Field label="Mobile">
+            <input className={inputCls} type="tel" value={form.mobile} onChange={(e) => set({ mobile: e.target.value })} />
+          </Field>
+        </section>
+
+        <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <Field label="Status">
+            <select className={inputCls} value={form.status} onChange={(e) => set({ status: e.target.value })}>
+              {CLIENT_STATUSES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="Type">
+            <select className={inputCls} value={form.type} onChange={(e) => set({ type: e.target.value })}>
+              {CLIENT_TYPES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </Field>
+          <Field label="How they found you" className="col-span-2 sm:col-span-1">
+            <select className={inputCls} value={form.source} onChange={(e) => set({ source: e.target.value })}>
+              {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s || 'Not recorded'}</option>)}
+            </select>
+          </Field>
+        </section>
+
+        <section>
+          <h3 className="text-sm font-bold text-slate-700 mb-2">Billing address</h3>
+          <AddressFields label="Billing" value={form.billing} onChange={(billing) => set({ billing })} />
+        </section>
+
+        <section>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 className="text-sm font-bold text-slate-700">Job site address</h3>
+            <Check label="Same as billing" checked={form.serviceSame} onChange={(v) => set({ serviceSame: v })} />
+          </div>
+          {!form.serviceSame && <AddressFields label="Job site" value={form.service} onChange={(service) => set({ service })} />}
+        </section>
+
+        <section className="grid grid-cols-2 gap-3">
+          <Field label="Payment terms" hint="Used on new invoices for this client.">
+            <select className={inputCls} value={form.terms} onChange={(e) => set({ terms: e.target.value })}>
+              <option value="">Company default{defaultTerms ? ` (${TERMS.find((t) => t.id === defaultTerms)?.label || 'Custom'})` : ''}</option>
+              {TERMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </select>
+          </Field>
+          <div className="flex items-center pt-4">
+            <Check label="Tax exempt" checked={form.taxExempt} onChange={(v) => set({ taxExempt: v })} />
+          </div>
+          <Field label="Notes" className="col-span-2" hint="Gate codes, panel location, pets, preferred contact times.">
+            <textarea className={inputCls} rows={3} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
+          </Field>
+        </section>
+
+        {error && <p className="text-sm font-medium text-red-600" role="alert">{error}</p>}
+      </form>
+    </Modal>
+  );
+}

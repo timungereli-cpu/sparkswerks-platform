@@ -1,0 +1,327 @@
+import { loadSaved } from './storage.js';
+
+// ---------- small helpers ----------
+
+export const uid = (prefix = 'id') => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+export const num = (v) => {
+  const n = typeof v === 'number' ? v : parseFloat(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+// Round to cents. The tiny nudge keeps values like 1.005 from rounding down.
+export const round2 = (n) => {
+  const v = num(n);
+  return Math.sign(v) * Math.round(Math.abs(v) * 100 + 1e-7) / 100;
+};
+
+export const money = (n) => {
+  const v = round2(n);
+  const text = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (v < 0 ? '-$' : '$') + text;
+};
+
+const pad = (n) => String(n).padStart(2, '0');
+const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromISO = (iso) => {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
+// Dates are plain local calendar days (YYYY-MM-DD), never UTC timestamps.
+export const todayISO = () => toISO(new Date());
+export const addDays = (iso, days) => {
+  const d = fromISO(iso || todayISO());
+  d.setDate(d.getDate() + num(days));
+  return toISO(d);
+};
+export const formatDate = (iso) => (iso ? fromISO(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+export const daysBetween = (fromIso, toIso) => Math.round((fromISO(toIso) - fromISO(fromIso)) / 86400000);
+
+const parseLooseDate = (text) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(text))) return text;
+  const d = new Date(text);
+  return Number.isNaN(d.getTime()) ? todayISO() : toISO(d);
+};
+
+// ---------- reference lists ----------
+
+export const TERMS = [
+  { id: 'receipt', label: 'Due on receipt', days: 0 },
+  { id: 'net15', label: 'Net 15', days: 15 },
+  { id: 'net30', label: 'Net 30', days: 30 },
+  { id: 'net60', label: 'Net 60', days: 60 },
+];
+export const termsLabel = (id) => TERMS.find((t) => t.id === id)?.label || 'Custom';
+export const dueDateFor = (dateIso, termsId) => {
+  const t = TERMS.find((x) => x.id === termsId);
+  return t ? addDays(dateIso, t.days) : null;
+};
+
+export const PAYMENT_METHODS = ['Check', 'Cash', 'Credit card', 'Bank transfer (ACH)', 'Zelle / Venmo', 'Other'];
+export const ITEM_TYPES = ['Service', 'Labor', 'Material', 'Equipment', 'Permit / fee', 'Other'];
+export const ITEM_UNITS = ['each', 'hour', 'foot', 'job', 'day', 'box', 'roll'];
+export const CLIENT_TYPES = ['Residential', 'Commercial', 'Builder / GC', 'Property manager', 'Other'];
+export const CLIENT_STATUSES = ['Lead', 'Active', 'Inactive'];
+export const LEAD_SOURCES = ['', 'Referral', 'Repeat client', 'Google', 'Website', 'Social media', 'Yard sign / truck', 'Other'];
+export const ACTIVITY_KINDS = ['Note', 'Call', 'Email', 'Text', 'Site visit'];
+
+export const DEFAULT_COMPANY = {
+  name: 'Sparkswerks Electric LLC',
+  street: '',
+  cityStateZip: '',
+  phone: '',
+  email: '',
+  website: '',
+  license: '',
+  taxRate: 0,
+  taxLabel: 'Sales tax',
+  defaultTerms: 'net30',
+  estimateValidDays: 30,
+  estimateMessage: 'Thank you for the opportunity to earn your business.',
+  invoiceMessage: 'Thank you for your business.',
+  paymentInstructions: '',
+};
+
+// ---------- totals ----------
+
+export const lineAmount = (line) => round2(num(line.qty) * num(line.rate));
+
+// Discount comes off before tax, spread evenly across the lines, so tax is only
+// charged on the discounted price of the taxable lines.
+export const calcTotals = (doc) => {
+  const lines = doc.lines || [];
+  const subtotal = round2(lines.reduce((sum, l) => sum + lineAmount(l), 0));
+  const taxableSubtotal = round2(lines.filter((l) => l.taxable).reduce((sum, l) => sum + lineAmount(l), 0));
+  const discountValue = Math.max(0, num(doc.discountValue));
+  const rawDiscount = doc.discountType === 'amount' ? discountValue : (subtotal * Math.min(discountValue, 100)) / 100;
+  const discount = round2(Math.min(Math.max(rawDiscount, 0), Math.max(subtotal, 0)));
+  const keep = subtotal > 0 ? 1 - discount / subtotal : 1;
+  const taxable = round2(taxableSubtotal * keep);
+  const tax = round2((taxable * Math.max(0, num(doc.taxRate))) / 100);
+  const total = round2(subtotal - discount + tax);
+  const paid = round2((doc.payments || []).reduce((sum, p) => sum + num(p.amount), 0));
+  return { subtotal, taxableSubtotal, discount, taxable, tax, total, paid, balance: round2(total - paid) };
+};
+
+// ---------- statuses ----------
+
+export const invoiceStatus = (inv, today = todayISO()) => {
+  if (inv.status === 'Void') return 'Void';
+  const t = calcTotals(inv);
+  if (t.balance <= 0 && (t.total > 0 || t.paid > 0)) return 'Paid';
+  if (inv.dueDate && inv.dueDate < today) return 'Overdue';
+  if (t.paid > 0) return 'Partial';
+  return 'Open';
+};
+
+export const estimateStatus = (est, today = todayISO()) => {
+  if (est.status === 'Pending' && est.expires && est.expires < today) return 'Expired';
+  return est.status || 'Pending';
+};
+
+export const invoiceBalance = (inv) => (inv.status === 'Void' ? 0 : calcTotals(inv).balance);
+
+// ---------- numbering ----------
+
+export const nextNumber = (list, prefix) => {
+  const highest = list.reduce((max, d) => Math.max(max, parseInt(String(d.number || '').replace(/\D/g, ''), 10) || 0), 1000);
+  return `${prefix}-${highest + 1}`;
+};
+
+// ---------- addresses ----------
+
+export const EMPTY_ADDRESS = { street: '', city: '', state: '', zip: '' };
+export const addressLines = (a) => {
+  if (!a) return [];
+  const cityLine = [a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [a.street, cityLine].filter(Boolean);
+};
+export const billToText = (c) => [c.name, c.company && c.company !== c.name ? c.company : '', ...addressLines(c.billing)].filter(Boolean).join('\n');
+export const serviceAddressText = (c) => addressLines(c.serviceSame ? c.billing : c.service).join('\n');
+
+// ---------- bringing older saved data up to date ----------
+
+export const normalizeClient = (c) => ({
+  id: c.id ?? uid('cl'),
+  name: c.name || 'Unnamed client',
+  company: c.company || '',
+  contact: c.contact || '',
+  email: c.email || '',
+  phone: c.phone || '',
+  mobile: c.mobile || '',
+  type: c.type || 'Residential',
+  status: c.status || 'Active',
+  source: c.source || '',
+  billing: { ...EMPTY_ADDRESS, ...(c.billing || { street: c.address || '' }) },
+  serviceSame: c.serviceSame ?? true,
+  service: { ...EMPTY_ADDRESS, ...(c.service || {}) },
+  terms: c.terms || '',
+  taxExempt: !!c.taxExempt,
+  notes: c.notes || '',
+  followUp: c.followUp || '',
+  activity: Array.isArray(c.activity) ? c.activity : [],
+  createdAt: c.createdAt || todayISO(),
+});
+export const normalizeClients = (list) => (Array.isArray(list) ? list.map(normalizeClient) : []);
+
+// The first version stored the selling price in `cost`. Now `rate` is the price
+// charged and `cost` is what the item costs the business.
+export const normalizeItem = (i) => {
+  const legacy = i.rate === undefined;
+  const type = i.type || (String(i.id).startsWith('mat_') ? 'Material' : 'Service');
+  return {
+    id: i.id ?? uid('it'),
+    name: i.name || 'Item',
+    sku: i.sku || '',
+    type,
+    description: i.description || '',
+    rate: round2(legacy ? i.cost : i.rate),
+    cost: legacy ? 0 : round2(i.cost),
+    unit: i.unit || 'each',
+    taxable: i.taxable ?? type === 'Material',
+    active: i.active ?? true,
+  };
+};
+export const normalizeItems = (list) => (Array.isArray(list) ? list.map(normalizeItem) : []);
+
+const normalizeLine = (l) => ({
+  id: l.id || uid('ln'),
+  itemId: l.itemId ?? '',
+  name: l.name || '',
+  description: l.description || '',
+  qty: l.qty ?? 1,
+  rate: l.rate ?? 0,
+  taxable: !!l.taxable,
+});
+
+// First-version documents had a client name, a locale date string, and a flat
+// list of items with one price each. Tax and discount stay at zero so the
+// totals the user already saw do not change.
+const upgradeLegacyDoc = (d, clients) => {
+  const client = clients.find((c) => c.name === d.client);
+  return {
+    id: d.id,
+    clientId: client ? client.id : '',
+    clientName: d.client || '',
+    email: client?.email || '',
+    billTo: client ? billToText(normalizeClient(client)) : d.client || '',
+    jobAddress: '',
+    title: '',
+    date: parseLooseDate(d.date),
+    lines: (d.items || []).map((it) => normalizeLine({ itemId: it.id, name: it.name, qty: 1, rate: num(it.cost) })),
+    discountType: 'percent',
+    discountValue: 0,
+    taxRate: 0,
+    message: '',
+    memo: '',
+    sentAt: '',
+  };
+};
+
+const withNumbers = (docs, prefix) => {
+  let next = parseInt(nextNumber(docs, prefix).replace(/\D/g, ''), 10);
+  return docs.map((d) => (d.number ? d : { ...d, number: `${prefix}-${next++}` }));
+};
+
+export const normalizeEstimates = (list) => {
+  if (!Array.isArray(list)) return [];
+  const clients = loadSaved('clients', []);
+  const docs = list.map((d) => {
+    if (Array.isArray(d.lines)) return { ...d, lines: d.lines.map(normalizeLine) };
+    const base = upgradeLegacyDoc(d, clients);
+    return { ...base, expires: addDays(base.date, 30), status: d.status === 'Invoiced' ? 'Invoiced' : 'Pending' };
+  });
+  return withNumbers(docs, 'EST');
+};
+
+export const normalizeInvoices = (list) => {
+  if (!Array.isArray(list)) return [];
+  const clients = loadSaved('clients', []);
+  const docs = list.map((d) => {
+    if (Array.isArray(d.lines)) return { ...d, lines: d.lines.map(normalizeLine), payments: Array.isArray(d.payments) ? d.payments : [] };
+    const base = upgradeLegacyDoc(d, clients);
+    const total = calcTotals(base).total;
+    return {
+      ...base,
+      terms: 'custom',
+      dueDate: d.dueDate ? parseLooseDate(d.dueDate) : addDays(base.date, 14),
+      status: 'Open',
+      estimateId: '',
+      // The old version already wrote this payment into the bookkeeping list,
+      // so it is flagged and not counted there a second time.
+      payments: d.status === 'Paid' ? [{ id: uid('pay'), date: todayISO(), amount: total, method: 'Other', reference: '', note: 'Marked paid in an earlier version', legacy: true }] : [],
+    };
+  });
+  return withNumbers(docs, 'INV');
+};
+
+// ---------- summaries ----------
+
+export const salesSummary = (estimates, invoices, today = todayISO()) => {
+  const out = {
+    openEstimates: { count: 0, amount: 0 },
+    unpaid: { count: 0, amount: 0 },
+    overdue: { count: 0, amount: 0 },
+    paid30: { count: 0, amount: 0 },
+  };
+  estimates.forEach((e) => {
+    const s = estimateStatus(e, today);
+    if (s === 'Pending' || s === 'Accepted') {
+      out.openEstimates.count += 1;
+      out.openEstimates.amount += calcTotals(e).total;
+    }
+  });
+  const since = addDays(today, -30);
+  invoices.forEach((inv) => {
+    if (inv.status === 'Void') return;
+    const s = invoiceStatus(inv, today);
+    const balance = calcTotals(inv).balance;
+    if (s === 'Open' || s === 'Partial' || s === 'Overdue') {
+      out.unpaid.count += 1;
+      out.unpaid.amount += balance;
+    }
+    if (s === 'Overdue') {
+      out.overdue.count += 1;
+      out.overdue.amount += balance;
+    }
+    (inv.payments || []).forEach((p) => {
+      if (p.date >= since && p.date <= today) {
+        out.paid30.count += 1;
+        out.paid30.amount += num(p.amount);
+      }
+    });
+  });
+  Object.values(out).forEach((v) => { v.amount = round2(v.amount); });
+  return out;
+};
+
+export const clientSummary = (clientId, estimates, invoices, today = todayISO()) => {
+  const mine = (d) => String(d.clientId) === String(clientId);
+  const est = estimates.filter(mine);
+  const inv = invoices.filter(mine);
+  const s = salesSummary(est, inv, today);
+  const billed = round2(inv.filter((i) => i.status !== 'Void').reduce((sum, i) => sum + calcTotals(i).total, 0));
+  const paid = round2(inv.filter((i) => i.status !== 'Void').reduce((sum, i) => sum + calcTotals(i).paid, 0));
+  return { ...s, billed, paid, estimateCount: est.length, invoiceCount: inv.length };
+};
+
+// Income rows for the bookkeeping screen, read straight from invoice payments.
+export const paymentEntries = (invoices, clients) =>
+  invoices
+    .filter((inv) => inv.status !== 'Void')
+    .flatMap((inv) =>
+      (inv.payments || [])
+        .filter((p) => !p.legacy)
+        .map((p) => {
+          const client = clients.find((c) => String(c.id) === String(inv.clientId));
+          return {
+            id: p.id,
+            date: p.date,
+            desc: `Payment: ${inv.number} (${client?.name || inv.clientName || 'Client'})${p.method ? ' · ' + p.method : ''}`,
+            amount: num(p.amount),
+            type: 'income',
+            fromInvoice: inv.id,
+          };
+        })
+    );

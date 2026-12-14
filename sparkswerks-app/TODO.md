@@ -54,35 +54,36 @@ work, in the order I would build it.
       zoom, and it zooms toward the corner instead of the cursor.
 - [ ] The project name is stored but never shown or editable (line 161).
 
-### C. Estimates, invoices and bookkeeping
+### C. Estimates, invoices and bookkeeping (done)
 
-- [ ] Money is formatted inconsistently: `$3300` in the tables, `$3300.00` in
-      the totals, and custom prices with cents can show long decimals
-      (lines 542, 567, 599, 636).
-- [ ] Estimate total is kept by adding and subtracting instead of being summed
-      from the line items, so it can drift by a cent (lines 320, 334).
-- [ ] Invoice numbers are 13-digit timestamps (line 348). Use a running
-      number such as INV-0001.
-- [ ] Line items have no quantity. Ten receptacles means ten clicks.
-- [ ] Saved estimates cannot be opened, edited or deleted.
-- [ ] The price list cannot be edited in the app (line 166).
-- [ ] Negative or blank prices are accepted on custom items and expenses.
-- [ ] Bookkeeping table re-sorts the saved data in place while drawing the
-      screen (line 695).
-- [ ] Bookkeeping entries cannot be edited or deleted.
-- [ ] Items added within the same millisecond get the same ID (uses the clock
-      as the ID throughout).
+Rebuilt as QuickBooks-style screens in `src/financials/`.
+
+- [x] Money is formatted the same everywhere, with cents and thousands commas.
+- [x] Totals are always summed from the line items.
+- [x] Estimates and invoices get running numbers (EST-1001, INV-1001) that can
+      be edited.
+- [x] Line items have quantity, description, rate and a tax tick. Clicking an
+      item a second time raises its quantity.
+- [x] Saved estimates and invoices can be opened, edited, duplicated and
+      deleted.
+- [x] The price list is editable in the app, including from inside an
+      estimate or invoice.
+- [x] Blank and negative prices are refused on price-list items and expenses.
+      A negative rate is allowed on a single line so a credit can be shown.
+- [x] Bookkeeping no longer re-sorts the saved data.
+- [x] Expenses can be deleted. Income rows come from invoice payments and are
+      changed on the invoice.
+- [x] Financial records use unique IDs. The planner and audit still use the
+      clock.
 
 ### D. Contracts
 
-- [ ] Signature always reads "John Doe" whichever client is selected
-      (line 772).
+- [x] Signature now uses the chosen client's name.
 - [ ] One "signed" switch covers every client. Sign for one and it shows as
       signed for all (line 223).
-- [ ] No client picker on the contract screen. It uses whoever was last
-      chosen on the estimate screen.
+- [x] The contract screen has its own client picker.
 - [ ] "Per the attached estimate" but no estimate is attached or shown.
-- [ ] Company name is typed into the code (line 736).
+- [x] Company name comes from Company settings.
 - [ ] New clauses cannot be deleted or marked as required.
 
 ### E. Inspections and inventory
@@ -109,10 +110,12 @@ work, in the order I would build it.
 
 ### F. Clients and general
 
-- [ ] Clients cannot be edited, and delete has no "are you sure".
-- [ ] Deleting the last client leaves the deleted one selected (line 243).
-- [ ] Email and phone are collected but never shown.
-- [ ] The hub says "Business Overview" and shows no figures.
+- [x] Clients can be edited; delete asks first, and clients with estimates or
+      invoices are made inactive instead of deleted.
+- [x] Deleting a client clears the selection.
+- [x] Email, phone, mobile and addresses are shown on the client screen.
+- [x] The hub shows open estimates, unpaid, overdue and paid in the last
+      30 days.
 - [ ] "Subscribe $29/mo" does nothing, and the "AI features" it advertises do
       not exist (line 500, unused key on line 23).
 - [ ] The confirmation pop-up covers the navigation tabs, and an older
@@ -123,7 +126,9 @@ work, in the order I would build it.
 ### G. Housekeeping
 
 - [ ] Remove 41 imported icons that are never used.
-- [ ] Split the single 1,100-line component into one file per screen.
+- [ ] Split the main component into one file per screen. Financials is done
+      (`src/financials/`, `src/lib/`); the planner and operations are still
+      in one file.
 - [ ] The file is named `.tsx` but has no types. Add them or rename it.
 - [ ] No automated tests.
 - [ ] The login portal at the repository root is not connected to this app.
@@ -141,13 +146,25 @@ work, in the order I would build it.
 - [ ] **Jobs.** Tie everything to a job under a client: plan, estimate,
       contract, invoice and inspection all in one place, with a status
       (lead, quoted, scheduled, in progress, done, paid).
-- [ ] **PDF and email** for estimates, invoices, contracts and inspection
-      reports, with company logo, licence number and contact details.
-- [ ] **Company settings** screen: name, logo, licence, tax rate, labour
-      rate, default terms.
-- [ ] **Proper estimates:** quantities, labour hours and rate, markup, tax,
-      deposit, expiry date, and optional line items the client can accept or
+- [x] **Printable estimates and invoices** with company details, licence
+      number, terms and a signature line. Print or save as PDF from the
+      preview.
+- [ ] **Email from the app**, a company logo on documents, and the same
+      printable layout for contracts and inspection reports. Sending email
+      needs the server from the first item in this list.
+- [x] **Company settings**: name, address, licence, tax rate, default terms,
+      default messages and payment instructions.
+- [x] **Proper estimates and invoices:** quantities, discount, sales tax by
+      line, expiry date, terms and due dates, statuses, convert estimate to
+      invoice, partial payments, void.
+- [x] **Client CRM:** full contact and address details, lead / active /
+      inactive, open balance, every estimate, invoice and payment per client,
+      notes log and follow-up reminders.
+- [ ] **More on estimates:** labour hours and rate, markup on cost, deposits
+      and progress invoices, and optional lines the client can accept or
       decline.
+- [ ] **Statements and exports:** a statement per client, and export of
+      invoices and payments for an accountant or QuickBooks.
 - [ ] **Phone and tablet layout** built for use on site.
 
 ### Phase 2: Features that set it apart
@@ -176,8 +193,8 @@ work, in the order I would build it.
       shopping list from estimates and the bulb order.
 - [ ] **Better bookkeeping:** expense categories, receipt photos, profit per
       job, and export for an accountant.
-- [ ] **Hub with real figures:** open estimates, unpaid invoices, this
-      month's income, jobs this week.
+- [x] **Hub with real figures:** open estimates, unpaid, overdue, paid in the
+      last 30 days. Still to add: jobs this week.
 - [ ] **Electrical calculators:** load calculation for service sizing,
       voltage drop, conduit fill and box fill. These must be checked against
       the code edition your jurisdiction has adopted before anyone relies on
