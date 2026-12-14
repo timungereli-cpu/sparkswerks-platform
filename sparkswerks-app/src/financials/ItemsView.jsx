@@ -41,7 +41,7 @@ export default function ItemsView({ items, setItems, showToast }) {
         </div>
         <select className={`${inputCls} sm:w-48`} value={type} onChange={(e) => setType(e.target.value)} aria-label="Filter by type">
           <option>All</option>
-          {ITEM_TYPES.map((t) => <option key={t}>{t}</option>)}
+          {[...new Set([...ITEM_TYPES, ...items.map((i) => i.type)])].map((t) => <option key={t}>{t}</option>)}
         </select>
       </div>
 

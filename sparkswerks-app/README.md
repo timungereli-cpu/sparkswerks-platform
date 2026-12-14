@@ -9,7 +9,11 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
 - `src/SparkswerksBusinessSuite.tsx`: app shell, hub, planner and operations.
 - `src/financials/`: clients, estimates, invoices, price list, payments,
   bookkeeping and company settings.
+- `src/addons/`: worksheets, settings (company, inventory, rooms, editable
+  lists, worksheet setup) and Home Files. Plain JavaScript overlays that talk
+  to the app through `window.__ssw`.
 - `src/lib/finance.js`: totals, tax, discount, dates, statuses and numbering.
+- `src/lib/lists.js`: the editable option lists the menus read from.
 - `src/lib/storage.js`: saving to the browser.
 
 Data is saved in the browser (localStorage) on the device in use. Nothing is

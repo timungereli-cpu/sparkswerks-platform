@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { TERMS, num } from '../lib/finance.js';
+import { getTerms, num, termsLabel } from '../lib/finance.js';
+import { optionsWith } from '../lib/lists.js';
 import { Field, Modal, btn, inputCls } from './ui.jsx';
 
 // Details printed on every estimate and invoice, and the defaults new ones start with.
@@ -45,7 +46,7 @@ export default function CompanySettings({ company, onSave, onClose }) {
           <Field label="Tax name">{text('taxLabel')}</Field>
           <Field label="Invoice terms">
             <select className={inputCls} value={form.defaultTerms} onChange={(e) => set({ defaultTerms: e.target.value })}>
-              {TERMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              {optionsWith(getTerms().map((t) => t.id), form.defaultTerms).map((id) => <option key={id} value={id}>{termsLabel(id)}</option>)}
             </select>
           </Field>
           <Field label="Estimates valid for (days)">

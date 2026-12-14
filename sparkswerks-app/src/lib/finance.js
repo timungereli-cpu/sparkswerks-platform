@@ -1,3 +1,4 @@
+import { appList } from './lists.js';
 import { loadSaved } from './storage.js';
 
 // ---------- small helpers ----------
@@ -46,25 +47,38 @@ const parseLooseDate = (text) => {
 
 // ---------- reference lists ----------
 
-export const TERMS = [
-  { id: 'receipt', label: 'Due on receipt', days: 0 },
-  { id: 'net15', label: 'Net 15', days: 15 },
-  { id: 'net30', label: 'Net 30', days: 30 },
-  { id: 'net60', label: 'Net 60', days: 60 },
-];
-export const termsLabel = (id) => TERMS.find((t) => t.id === id)?.label || 'Custom';
+// These menus are editable in Settings > Lists (see ./lists.js). Each is a live
+// array, so read it when rendering rather than copying it.
+export const PAYMENT_METHODS = appList('paymentMethods', ['Check', 'Cash', 'Credit card', 'Bank transfer (ACH)', 'Zelle / Venmo', 'Other']);
+export const ITEM_TYPES = appList('itemTypes', ['Service', 'Labor', 'Material', 'Equipment', 'Permit / fee', 'Other']);
+export const ITEM_UNITS = appList('itemUnits', ['each', 'hour', 'foot', 'job', 'day', 'box', 'roll']);
+export const CLIENT_TYPES = appList('clientTypes', ['Residential', 'Commercial', 'Builder / GC', 'Property manager', 'Other']);
+export const LEAD_SOURCES = appList('leadSources', ['Referral', 'Repeat client', 'Google', 'Website', 'Social media', 'Yard sign / truck', 'Other']);
+export const ACTIVITY_KINDS = appList('noteTypes', ['Note', 'Call', 'Email', 'Text', 'Site visit']);
+// Not editable: the app's logic depends on these three.
+export const CLIENT_STATUSES = ['Lead', 'Active', 'Inactive'];
+
+// Payment terms are an editable list of names. The number of days comes from the
+// number in the name ("Net 45" is 45 days; no number means due on receipt). The
+// four original terms keep their short ids so documents saved earlier still match.
+const TERM_NAMES = appList('paymentTerms', ['Due on receipt', 'Net 15', 'Net 30', 'Net 60']);
+const ORIGINAL_TERM_IDS = { 'Due on receipt': 'receipt', 'Net 15': 'net15', 'Net 30': 'net30', 'Net 60': 'net60' };
+export const termDays = (name) => {
+  const m = /\d+/.exec(String(name));
+  return m ? parseInt(m[0], 10) : 0;
+};
+export const getTerms = () => TERM_NAMES.map((label) => ({ id: ORIGINAL_TERM_IDS[label] || label, label, days: termDays(label) }));
+export const termsLabel = (id) => {
+  const found = getTerms().find((t) => t.id === id);
+  if (found) return found.label;
+  const original = Object.keys(ORIGINAL_TERM_IDS).find((name) => ORIGINAL_TERM_IDS[name] === id);
+  // A term that was later renamed or removed still shows the name it was saved with.
+  return original || (id && id !== 'custom' ? id : 'Custom');
+};
 export const dueDateFor = (dateIso, termsId) => {
-  const t = TERMS.find((x) => x.id === termsId);
+  const t = getTerms().find((x) => x.id === termsId);
   return t ? addDays(dateIso, t.days) : null;
 };
-
-export const PAYMENT_METHODS = ['Check', 'Cash', 'Credit card', 'Bank transfer (ACH)', 'Zelle / Venmo', 'Other'];
-export const ITEM_TYPES = ['Service', 'Labor', 'Material', 'Equipment', 'Permit / fee', 'Other'];
-export const ITEM_UNITS = ['each', 'hour', 'foot', 'job', 'day', 'box', 'roll'];
-export const CLIENT_TYPES = ['Residential', 'Commercial', 'Builder / GC', 'Property manager', 'Other'];
-export const CLIENT_STATUSES = ['Lead', 'Active', 'Inactive'];
-export const LEAD_SOURCES = ['', 'Referral', 'Repeat client', 'Google', 'Website', 'Social media', 'Yard sign / truck', 'Other'];
-export const ACTIVITY_KINDS = ['Note', 'Call', 'Email', 'Text', 'Site visit'];
 
 export const DEFAULT_COMPANY = {
   name: 'Sparkswerks Electric LLC',

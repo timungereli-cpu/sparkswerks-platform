@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CreditCard, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import {
-  ITEM_TYPES, TERMS, billToText, calcTotals, dueDateFor, estimateStatus, formatDate, invoiceStatus,
+  ITEM_TYPES, getTerms, billToText, calcTotals, dueDateFor, estimateStatus, formatDate, invoiceStatus,
   lineAmount, money, num, serviceAddressText, uid,
 } from '../lib/finance.js';
 import ClientForm from './ClientForm.jsx';
@@ -112,7 +112,8 @@ export default function DocumentEditor({
     .filter((i) => typeFilter === 'All' || i.type === typeFilter)
     .filter((i) => !q || [i.name, i.sku, i.description].some((s) => String(s).toLowerCase().includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const typesInUse = ITEM_TYPES.filter((t) => items.some((i) => i.active && i.type === t));
+  const activeTypes = [...new Set(items.filter((i) => i.active).map((i) => i.type))];
+  const typesInUse = [...ITEM_TYPES.filter((t) => activeTypes.includes(t)), ...activeTypes.filter((t) => !ITEM_TYPES.includes(t))];
   const listId = `catalog-${kind}`;
 
   return (
@@ -174,8 +175,8 @@ export default function DocumentEditor({
               {isInvoice ? (
                 <>
                   <Field label="Terms">
-                    <select className={inputCls} value={TERMS.some((t) => t.id === draft.terms) ? draft.terms : 'custom'} onChange={(e) => onTerms(e.target.value)}>
-                      {TERMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                    <select className={inputCls} value={getTerms().some((t) => t.id === draft.terms) ? draft.terms : 'custom'} onChange={(e) => onTerms(e.target.value)}>
+                      {getTerms().map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                       <option value="custom">Custom date</option>
                     </select>
                   </Field>

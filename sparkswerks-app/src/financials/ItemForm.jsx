@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ITEM_TYPES, ITEM_UNITS, money, num, round2, uid } from '../lib/finance.js';
+import { optionsWith } from '../lib/lists.js';
 import { Check, Field, Modal, btn, inputCls } from './ui.jsx';
 
 // Add or edit one entry in the price list.
@@ -8,7 +9,7 @@ export default function ItemForm({ item, onSave, onClose }) {
   const [form, setForm] = useState(
     item
       ? { ...item, rate: String(item.rate), cost: item.cost ? String(item.cost) : '' }
-      : { name: '', sku: '', type: 'Service', description: '', rate: '', cost: '', unit: 'each', taxable: false, active: true }
+      : { name: '', sku: '', type: ITEM_TYPES[0] || 'Service', description: '', rate: '', cost: '', unit: ITEM_UNITS[0] || 'each', taxable: false, active: true }
   );
   const [error, setError] = useState('');
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -46,7 +47,7 @@ export default function ItemForm({ item, onSave, onClose }) {
             value={form.type}
             onChange={(e) => set({ type: e.target.value, ...(isNew ? { taxable: e.target.value === 'Material' || e.target.value === 'Equipment' } : {}) })}
           >
-            {ITEM_TYPES.map((t) => <option key={t}>{t}</option>)}
+            {optionsWith(ITEM_TYPES, form.type).map((t) => <option key={t}>{t}</option>)}
           </select>
         </Field>
         <Field label="SKU / code">
@@ -60,7 +61,7 @@ export default function ItemForm({ item, onSave, onClose }) {
         </Field>
         <Field label="Per">
           <select className={inputCls} value={form.unit} onChange={(e) => set({ unit: e.target.value })}>
-            {ITEM_UNITS.map((u) => <option key={u}>{u}</option>)}
+            {optionsWith(ITEM_UNITS, form.unit).map((u) => <option key={u}>{u}</option>)}
           </select>
         </Field>
         <Field label="Your cost" hint={margin === null ? 'Optional. Never shown to clients.' : `Margin ${margin}% (${money(rate - cost)} per ${form.unit})`} className="col-span-2 sm:col-span-1">

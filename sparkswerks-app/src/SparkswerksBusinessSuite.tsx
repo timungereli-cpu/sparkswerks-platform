@@ -8,11 +8,12 @@ import {
   Grid, ZoomIn, ZoomOut, Library, ChevronDown, ChevronRight, Sun, Wifi,
   FilePlus, Share2, Book, Globe, HardHat, CalendarClock, Layers, CheckSquare, 
   Plus, ShoppingCart, LampCeiling, Lamp, StickyNote, AlertTriangle, ChevronUp, 
-  CheckCircle2, CircuitBoard, Smartphone, Home, Briefcase, FileSignature, 
+  CheckCircle2, CircuitBoard, Smartphone, Home, Briefcase, FileSignature, Settings,
   PenTool, CreditCard, PieChart, Users, ArrowRight, UserPlus, Pencil
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
-import { DEFAULT_COMPANY, money, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
+import { appList } from './lib/lists.js';
+import { DEFAULT_COMPANY, calcTotals, money, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
 import { MoneyTile } from './financials/ui.jsx';
 
@@ -96,23 +97,30 @@ const LUXURY_ROOMS = [
   "Guest House Bed 1", "Guest House Bath 1", "Guest House Bed 2", "Guest House Bath 2"
 ];
 
-const DEVICE_COLORS = ["White", "Lt Almond", "Ivory", "Brown", "Black"];
-const LUTRON_TYPES = ["Lutron 153p", "Lutron 253p", "Lutron Maestro Rotary", "Caseta Non-Dim", "Caseta Dimmable", "Pico Non-Dim", "Pico Dimmable"];
-const CIRCUIT_SIZES = [8, 12, 16, 20, 24, 30, 32, 40, 42, 44, 60];
-const MAIN_BREAKER_SIZES = ["N/A", "60", "100", "125", "150", "200", "225", "400", "600", "800", "1000", "1200", "1600"];
-const AMPACITY_SIZES = ["100", "125", "200", "225", "400", "600", "800", "1000", "1200"];
-const TORQUE_VALUES = [
+const DEVICE_COLORS = appList('colors', ["White", "Lt Almond", "Ivory", "Brown", "Black"]);
+const LUTRON_TYPES = appList('switchModels', ["Lutron 153p", "Lutron 253p", "Lutron Maestro Rotary", "Caseta Non-Dim", "Caseta Dimmable", "Pico Non-Dim", "Pico Dimmable"]);
+const CIRCUIT_SIZES = appList('circuitSizes', ["8", "12", "16", "20", "24", "30", "32", "40", "42", "44", "60"]);
+const MAIN_BREAKER_SIZES = appList('mainBreakerSizes', ["N/A", "60", "100", "125", "150", "200", "225", "400", "600", "800", "1000", "1200", "1600"]);
+const AMPACITY_SIZES = appList('busRatings', ["100", "125", "200", "225", "400", "600", "800", "1000", "1200"]);
+const TORQUE_VALUES = appList('torque', [
   "Not checked", "Verified", "See Mfg Spec",
   "20 in-lbs", "25 in-lbs", "30 in-lbs", "35 in-lbs", "40 in-lbs", "45 in-lbs", "50 in-lbs",
   "75 in-lbs", "100 in-lbs", "110 in-lbs", "120 in-lbs", "135 in-lbs", "150 in-lbs",
   "200 in-lbs", "250 in-lbs", "275 in-lbs", "325 in-lbs", "375 in-lbs", "500 in-lbs"
-];
-const BREAKER_AMPS = ["15", "20", "25", "30", "35", "40", "45", "50", "60", "70", "80", "90", "100", "125"];
-const PANEL_MANUFACTURERS = [
+]);
+const BREAKER_AMPS = appList('breakerSizes', ["15", "20", "25", "30", "35", "40", "45", "50", "60", "70", "80", "90", "100", "125"]);
+const PANEL_MANUFACTURERS = appList('panelBrands', [
   "Square D Hom", "Square D QO", "Eaton BR", "Eaton CH", "Siemens", 
   "General Electric", "ABB", "Challenger BR", "Bryant BR", "Murray BR", 
   "Square D QOB", "General Electric THQB", "Eaton BAB/GHB", "Siemens B type", "Square D I-Line"
-];
+]);
+const FIXTURE_TYPES = appList('fixtureTypes', ['3" Recess', '4" Recess', '6" Recess', 'Eyeball', 'Specialty', 'Lamp']);
+const BREAKER_TYPES = appList('breakerTypes', ['STD', 'AFCI', 'GFCI', 'COMBO']);
+const DISCONNECT_AMPS = appList('disconnectAmps', ['100', '200', '400', '600']);
+const AIC_RATINGS = appList('aicRatings', ['10k', '22k', '35k', '65k']);
+const EQUIPMENT_VOLTS = appList('equipmentVolts', ['120V', '208V', '240V']);
+// A select's choices, plus the saved value if it has since been removed from the list.
+const withSaved = (list, value) => (value !== undefined && value !== null && value !== '' && !list.map(String).includes(String(value)) ? [value, ...list] : list);
 
 const INITIAL_WALLS = [
   { id: 'w1', type: 'wall', x1: 60, y1: 60, x2: 560, y2: 60, width: 6 },
@@ -170,6 +178,8 @@ const Toast = ({ message, onClose }) => (
 
 export default function SparkswerksBusinessSuite() {
   // Navigation State
+  // The Settings add-on calls this after it edits a list, so open screens pick up the change.
+  const [, forceRefresh] = useState(0);
   const [currentView, setCurrentView] = useState('dashboard'); // dashboard, planner, financials, operations
   const [operationsView, setOperationsView] = useState('contracts'); // contracts, inspections, inventory
   const [financialView, setFinancialView] = useState('estimates'); // clients, estimates, invoices, items, bookkeeping
@@ -386,6 +396,17 @@ export default function SparkswerksBusinessSuite() {
   const updateEquipment = (id, field, val) => { setEquipmentLog(prev => prev.map(eq => eq.id === id ? { ...eq, [field]: val } : eq)); };
   const removeEquipment = (id) => { setEquipmentLog(prev => prev.filter(eq => eq.id !== id)); };
 
+  // What the Worksheets, Settings and Home Files add-ons (src/addons) read and change.
+  // Set on every render so they always see current data.
+  window.__ssw = {
+    clients, activeClient: contractClient, company, setCompany,
+    rooms: roomList, setRooms: setRoomList, health: systemHealth, equipment: equipmentLog, floors: floorData,
+    estimates, invoices, inventory, setInventory,
+    calc: calcTotals, toast: showToast, refresh: () => forceRefresh(n => n + 1),
+  };
+  const openSuite = (view, tab) => window.__suite && window.__suite.open(view, tab);
+  const openHomeFiles = () => window.__homeShare && window.__homeShare.open();
+
   // --- RENDERERS ---
 
   const renderDashboard = () => (
@@ -423,6 +444,30 @@ export default function SparkswerksBusinessSuite() {
               <div className="text-left">
                   <h3 className="font-bold text-lg text-slate-800">Inspections</h3>
                   <p className="text-sm text-slate-500">Perform comprehensive audits.</p>
+              </div>
+          </button>
+
+          <button onClick={() => openSuite('worksheets')} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col gap-4 group">
+              <div className="w-12 h-12 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center group-hover:scale-110 transition"><ClipboardList size={24}/></div>
+              <div className="text-left">
+                  <h3 className="font-bold text-lg text-slate-800">Worksheets</h3>
+                  <p className="text-sm text-slate-500">Daily field worksheets for electrical, gates and AV.</p>
+              </div>
+          </button>
+
+          <button onClick={openHomeFiles} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col gap-4 group">
+              <div className="w-12 h-12 bg-violet-100 text-violet-800 rounded-full flex items-center justify-center group-hover:scale-110 transition"><Share2 size={24}/></div>
+              <div className="text-left">
+                  <h3 className="font-bold text-lg text-slate-800">Home Files</h3>
+                  <p className="text-sm text-slate-500">Share a home's electrical record with homeowners and other contractors.</p>
+              </div>
+          </button>
+
+          <button onClick={() => openSuite('settings')} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col gap-4 group">
+              <div className="w-12 h-12 bg-slate-200 text-slate-700 rounded-full flex items-center justify-center group-hover:scale-110 transition"><Settings size={24}/></div>
+              <div className="text-left">
+                  <h3 className="font-bold text-lg text-slate-800">Settings</h3>
+                  <p className="text-sm text-slate-500">Company, inventory, rooms, option lists and worksheet setup.</p>
               </div>
           </button>
 
@@ -565,7 +610,7 @@ export default function SparkswerksBusinessSuite() {
                                                       </div>
                                                   </div>
                                                   <div className="bg-yellow-50 p-3 rounded border border-yellow-100 mb-4">
-                                                      <div className="flex justify-between items-center mb-2"><h4 className="text-xs font-bold text-yellow-800 flex items-center gap-1"><Lightbulb size={12}/> Fixtures</h4><div className="flex gap-2"><select className="text-[10px] bg-white border border-yellow-200 px-2 py-1 rounded outline-none" value="" onChange={(e) => { if (e.target.value) addFixture(room.id, e.target.value); }}><option value="" disabled>+ Add</option><option value="3&quot; Recess">3" Recess</option><option value="4&quot; Recess">4" Recess</option><option value="6&quot; Recess">6" Recess</option><option value="Eyeball">Eyeball</option><option value="Specialty">Specialty</option><option value="Lamp">Lamp</option></select></div></div>
+                                                      <div className="flex justify-between items-center mb-2"><h4 className="text-xs font-bold text-yellow-800 flex items-center gap-1"><Lightbulb size={12}/> Fixtures</h4><div className="flex gap-2"><select className="text-[10px] bg-white border border-yellow-200 px-2 py-1 rounded outline-none" value="" onChange={(e) => { if (e.target.value) addFixture(room.id, e.target.value); }}><option value="" disabled>+ Add</option>{FIXTURE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select></div></div>
                                                       {room.fixtures.map(f => (<div key={f.id} className="flex gap-1 items-center mb-1 bg-white p-1 rounded border border-yellow-100"><span className="text-[9px] font-bold w-14 truncate">{f.type}</span><input placeholder="Base" value={f.base} onChange={e=>updateFixture(room.id, f.id, 'base', e.target.value)} className="w-12 p-0.5 text-[10px] border rounded"/><input placeholder="Watts" value={f.watts} onChange={e=>updateFixture(room.id, f.id, 'watts', e.target.value)} className="w-10 p-0.5 text-[10px] border rounded"/><input placeholder="Color" value={f.color} onChange={e=>updateFixture(room.id, f.id, 'color', e.target.value)} className="w-14 p-0.5 text-[10px] border rounded"/><input type="number" placeholder="#" value={f.count} onChange={e=>updateFixture(room.id, f.id, 'count', e.target.value)} className="w-8 p-0.5 text-[10px] border rounded text-center"/><button onClick={() => deleteFixture(room.id, f.id)} className="text-red-400 hover:text-red-600"><X size={12}/></button></div>))}
                                                   </div>
                                                   <div className="flex flex-col gap-2"><div className="flex justify-end"><button onClick={() => toggleNote(room.id)} className="text-[10px] font-bold text-gray-500 hover:text-blue-600 flex items-center gap-1 transition"><StickyNote size={12}/> {room.isNoteOpen ? 'Close Notes' : 'NOTE +'}</button></div>{room.isNoteOpen && (<textarea value={room.notes} onChange={(e) => updateNote(room.id, e.target.value)} className="w-full p-2 text-sm border border-gray-300 rounded bg-yellow-50 focus:bg-white transition h-20 outline-none resize-none shadow-inner" placeholder="Enter custom notes..."/>)}</div>
@@ -584,9 +629,9 @@ export default function SparkswerksBusinessSuite() {
                                           <div className="p-4 grid gap-3">
                                               {systemHealth.disconnects.map(d => (
                                                   <div key={d.id} className="flex flex-wrap gap-3 items-center bg-slate-50 p-3 rounded border border-slate-200">
-                                                      <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">Amps</label><select value={d.amps} onChange={e=>updateSysItem('disconnects', d.id, 'amps', e.target.value)} className="p-1 text-xs border rounded"><option>100</option><option>200</option><option>400</option><option>600</option></select></div>
+                                                      <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">Amps</label><select value={d.amps} onChange={e=>updateSysItem('disconnects', d.id, 'amps', e.target.value)} className="p-1 text-xs border rounded">{withSaved(DISCONNECT_AMPS, d.amps).map(a => <option key={a} value={a}>{a}</option>)}</select></div>
                                                       <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">Torque</label><select value={d.torque} onChange={e=>updateSysItem('disconnects', d.id, 'torque', e.target.value)} className="p-1 text-xs border rounded">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
-                                                      <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">AIC</label><select value={d.aic} onChange={e=>updateSysItem('disconnects', d.id, 'aic', e.target.value)} className="p-1 text-xs border rounded"><option>10k</option><option>22k</option><option>35k</option><option>65k</option></select></div>
+                                                      <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">AIC</label><select value={d.aic} onChange={e=>updateSysItem('disconnects', d.id, 'aic', e.target.value)} className="p-1 text-xs border rounded">{withSaved(AIC_RATINGS, d.aic).map(a => <option key={a} value={a}>{a}</option>)}</select></div>
                                                       <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">Location</label><select value={d.location} onChange={e=>updateSysItem('disconnects', d.id, 'location', e.target.value)} className="p-1 text-xs border rounded"><option>Indoor</option><option>Outdoor</option></select></div>
                                                       <div className="flex flex-col"><label className="text-[10px] font-bold uppercase text-gray-500">Equip Label</label><select value={d.manufacturer} onChange={e=>updateSysItem('disconnects', d.id, 'manufacturer', e.target.value)} className="p-1 text-xs border rounded w-32">{PANEL_MANUFACTURERS.map(m=><option key={m} value={m}>{m}</option>)}</select></div>
                                                       <button onClick={() => removeSysItem('disconnects', d.id)} className="ml-auto text-red-500 hover:bg-red-50 p-2 rounded"><Trash2 size={16}/></button>
@@ -626,7 +671,7 @@ export default function SparkswerksBusinessSuite() {
                                                                               <td className="p-1 font-bold">{i+1}</td>
                                                                               <td className="p-1"><input className="w-full bg-transparent border-b border-transparent focus:border-blue-500 outline-none" placeholder="Spare" value={p.circuits?.[i+1]?.name||''} onChange={e=>updateCircuit(sysType, p.id, i+1, 'name', e.target.value)}/></td>
                                                                               <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.amps||''} onChange={e=>updateCircuit(sysType, p.id, i+1, 'amps', e.target.value)}><option value="" disabled>Select</option>{BREAKER_AMPS.map(a => <option key={a} value={a}>{a}A</option>)}</select></td>
-                                                                              <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.type||'STD'} onChange={e=>updateCircuit(sysType, p.id, i+1, 'type', e.target.value)}><option>STD</option><option>AFCI</option><option>GFCI</option><option>COMBO</option></select></td>
+                                                                              <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.type||BREAKER_TYPES[0]||''} onChange={e=>updateCircuit(sysType, p.id, i+1, 'type', e.target.value)}>{withSaved(BREAKER_TYPES, p.circuits?.[i+1]?.type).map(t => <option key={t} value={t}>{t}</option>)}</select></td>
                                                                               <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.torque||'Not checked'} onChange={e=>updateCircuit(sysType, p.id, i+1, 'torque', e.target.value)}>{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></td>
                                                                           </tr>
                                                                       ))}
@@ -667,7 +712,7 @@ export default function SparkswerksBusinessSuite() {
                           {maintenanceTab === 'equipment' && (
                               <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
                                   <div className="p-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center"><h3 className="font-bold text-slate-700">Equipment Inventory</h3><button onClick={addEquipment} className="flex items-center gap-1 bg-green-600 text-white px-3 py-1.5 rounded text-sm font-bold hover:bg-green-700 transition"><Plus size={16}/> Add Item</button></div>
-                                  <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-xs text-gray-500 uppercase bg-gray-100"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Volts</th><th className="px-4 py-3">Amps</th><th className="px-4 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-gray-100">{equipmentLog.map(item => (<tr key={item.id} className="hover:bg-gray-50"><td className="px-4 py-2"><input value={item.name} onChange={e => updateEquipment(item.id, 'name', e.target.value)} placeholder="Name" className="w-full bg-transparent outline-none"/></td><td className="px-4 py-2"><select value={item.volts} onChange={e => updateEquipment(item.id, 'volts', e.target.value)} className="bg-transparent outline-none"><option>120V</option><option>208V</option><option>240V</option></select></td><td className="px-4 py-2"><input value={item.amps} onChange={e => updateEquipment(item.id, 'amps', e.target.value)} placeholder="0" className="w-16 bg-transparent outline-none"/></td><td className="px-4 py-2 text-right"><button onClick={() => removeEquipment(item.id)} className="text-red-400 hover:text-red-600"><Trash2 size={16}/></button></td></tr>))}</tbody></table></div>
+                                  <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-xs text-gray-500 uppercase bg-gray-100"><tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Volts</th><th className="px-4 py-3">Amps</th><th className="px-4 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-gray-100">{equipmentLog.map(item => (<tr key={item.id} className="hover:bg-gray-50"><td className="px-4 py-2"><input value={item.name} onChange={e => updateEquipment(item.id, 'name', e.target.value)} placeholder="Name" className="w-full bg-transparent outline-none"/></td><td className="px-4 py-2"><select value={item.volts} onChange={e => updateEquipment(item.id, 'volts', e.target.value)} className="bg-transparent outline-none">{withSaved(EQUIPMENT_VOLTS, item.volts).map(v => <option key={v} value={v}>{v}</option>)}</select></td><td className="px-4 py-2"><input value={item.amps} onChange={e => updateEquipment(item.id, 'amps', e.target.value)} placeholder="0" className="w-16 bg-transparent outline-none"/></td><td className="px-4 py-2 text-right"><button onClick={() => removeEquipment(item.id)} className="text-red-400 hover:text-red-600"><Trash2 size={16}/></button></td></tr>))}</tbody></table></div>
                               </div>
                           )}
                           {maintenanceTab === 'bulbs' && (
@@ -683,7 +728,7 @@ export default function SparkswerksBusinessSuite() {
               {/* --- INVENTORY VIEW (Simple) --- */}
               {operationsView === 'inventory' && (
                   <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-                      <h2 className="text-2xl font-bold mb-4">Stock Inventory</h2>
+                      <div className="flex items-center justify-between gap-3 mb-4"><h2 className="text-2xl font-bold">Stock Inventory</h2><button onClick={() => openSuite('settings', 'inventory')} className="bg-green-600 text-white px-3 py-1.5 rounded text-sm font-bold hover:bg-green-700 transition">Add / edit inventory</button></div>
                       <div className="grid gap-4">{inventory.map(i => <div key={i.id} className="flex justify-between p-4 bg-slate-50 rounded border border-slate-200"><span className="font-bold">{i.name}</span><span>Qty: {i.qty}</span></div>)}</div>
                   </div>
               )}
@@ -790,7 +835,9 @@ export default function SparkswerksBusinessSuite() {
             <button onClick={() => setCurrentView('operations')} className={`px-4 py-1.5 rounded text-xs font-bold transition ${currentView === 'operations' ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}`}>Operations</button>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <button onClick={() => openSuite('settings')} className="hs-headbtn hs-headicon" aria-label="Settings"><Settings size={16} aria-hidden="true"/></button>
+          <button onClick={openHomeFiles} className="hs-headbtn" aria-label="Share home files"><Share2 size={16} aria-hidden="true"/><span className="hidden sm:inline">Share</span></button>
           <button onClick={() => openFinancials('clients')} className="flex items-center gap-2 px-3 py-2 bg-yellow-500 hover:bg-yellow-400 text-slate-900 rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
         </div>
       </header>

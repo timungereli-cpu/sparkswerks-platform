@@ -88,8 +88,9 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
 
 ### E. Inspections and inventory
 
-- [ ] Rooms cannot be renamed or deleted; the "Add Room" box does not take
-      focus when it opens.
+- [x] Rooms can be added, renamed, reordered and removed in Settings > Rooms.
+- [ ] The "Add Room" box on the audit screen does not take focus when it
+      opens.
 - [ ] Notes on a room added by hand trigger a browser warning, because new
       rooms are created without a notes field (line 409).
 - [ ] Device labels read "1P / 3W / 4W / RECEPTACLES" (line 820). Spell them
@@ -104,9 +105,32 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
       name, volts and amps (line 458).
 - [ ] Fixtures keep lumens with no box to enter it; the bulb order shows
       "?/?W/?" for blanks (lines 416, 950).
-- [ ] Stock Inventory is two fixed items with no add, edit or remove
-      (line 218).
+- [x] Inventory can be added, edited and removed in Settings > Inventory.
 - [ ] The audit is not tied to a client or address.
+
+### Worksheets and editable menus (done)
+
+- [x] **Daily worksheets** for Electrical, Gates & Access and Audio Visual,
+      using the item, material, action and status choices from the Housefilez
+      templates. Labour from start and finish times, wire by the foot, boxes,
+      stock and other materials, job statuses, draft and filed.
+- [x] **Every worksheet menu is editable** per worksheet type in Settings >
+      Worksheets, and new worksheet types can be added.
+- [x] **Twenty app menus are editable** in Settings > Lists: item types,
+      units, payment terms, payment methods, client types, lead sources, note
+      types, dimmer models, device colours, fixture types, panel brands, panel
+      sizes, main breaker sizes, bus ratings, breaker sizes, breaker types,
+      disconnect sizes, AIC ratings, torque values and equipment voltages.
+- [x] **Home Files** screen for choosing what a homeowner or another trade can
+      see of a home's record. Preview only: nothing is emailed or shared yet.
+- [ ] Planner wire types and the symbol library are not editable yet. They
+      carry colours and shapes, so they need their own editor.
+- [ ] Turn a filed worksheet into an invoice (labour plus materials).
+- [ ] Per-person crew times, photos and receipts on worksheets, as Housefilez
+      has. Photos need the server from Part 2.
+- [ ] Worksheets, Settings and Home Files are plain JavaScript in
+      `src/addons/`, written first on the preview page. Rebuild them as React
+      screens so the whole app is one codebase style.
 
 ### F. Clients and general
 

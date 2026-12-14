@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CLIENT_STATUSES, CLIENT_TYPES, LEAD_SOURCES, TERMS, normalizeClient, uid } from '../lib/finance.js';
+import { CLIENT_STATUSES, CLIENT_TYPES, LEAD_SOURCES, getTerms, normalizeClient, termsLabel, uid } from '../lib/finance.js';
+import { optionsWith } from '../lib/lists.js';
 import { Check, Field, Modal, btn, inputCls } from './ui.jsx';
 
 const AddressFields = ({ value, onChange, label }) => (
@@ -75,12 +76,13 @@ export default function ClientForm({ client, defaultTerms, onSave, onClose }) {
           </Field>
           <Field label="Type">
             <select className={inputCls} value={form.type} onChange={(e) => set({ type: e.target.value })}>
-              {CLIENT_TYPES.map((s) => <option key={s}>{s}</option>)}
+              {optionsWith(CLIENT_TYPES, form.type).map((s) => <option key={s}>{s}</option>)}
             </select>
           </Field>
           <Field label="How they found you" className="col-span-2 sm:col-span-1">
             <select className={inputCls} value={form.source} onChange={(e) => set({ source: e.target.value })}>
-              {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s || 'Not recorded'}</option>)}
+              <option value="">Not recorded</option>
+              {optionsWith(LEAD_SOURCES, form.source).map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </Field>
         </section>
@@ -101,8 +103,8 @@ export default function ClientForm({ client, defaultTerms, onSave, onClose }) {
         <section className="grid grid-cols-2 gap-3">
           <Field label="Payment terms" hint="Used on new invoices for this client.">
             <select className={inputCls} value={form.terms} onChange={(e) => set({ terms: e.target.value })}>
-              <option value="">Company default{defaultTerms ? ` (${TERMS.find((t) => t.id === defaultTerms)?.label || 'Custom'})` : ''}</option>
-              {TERMS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              <option value="">Company default{defaultTerms ? ` (${termsLabel(defaultTerms)})` : ''}</option>
+              {optionsWith(getTerms().map((t) => t.id), form.terms).map((id) => <option key={id} value={id}>{termsLabel(id)}</option>)}
             </select>
           </Field>
           <div className="flex items-center pt-4">
