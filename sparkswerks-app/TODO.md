@@ -36,23 +36,36 @@ work, in the order I would build it.
 
 ### B. Planner
 
-- [ ] Rotate and Delete buttons do nothing (lines 978 and 979).
-- [ ] No way to switch floors. Five floors exist in the data but there is no
-      control for them (lines 74, 175).
-- [ ] No way to pick a wire type. Seven are defined; every wire is drawn as
-      14/2 (lines 51, 177).
-- [ ] Placed items cannot be moved after they are placed.
-- [ ] Clicking in line with a wall or wire selects it even when the click is
-      far past its end (line 294).
-- [ ] Background grid drifts out of line with the snap points after panning
-      (line 999).
-- [ ] The "Duplex 15A" symbol is an emoji and renders as a dark blob on the
-      plan (line 63).
+- [x] **Symbol library.** 169 standard plan symbols in ten categories
+      (receptacles, switches, lighting, fans, fire and safety, low voltage,
+      service and panels, equipment, gates and access, audio visual), drawn as
+      plan symbols instead of letters in a box, with search and a category
+      filter. See `src/planner/symbols.jsx`.
+- [x] **Symbols can be edited and added.** Name, category, shape (36 to pick
+      from), letters, colour and size. Duplicate, delete, restore missing
+      standard symbols, or reset the library. Editing a symbol updates the
+      ones already on plans.
+- [x] Rotate and Delete now work, from the buttons and the keyboard (R and
+      Delete).
+- [x] Placed symbols can be dragged to a new spot.
+- [x] Clicking past the end of a wall or wire no longer selects it.
+- [x] The old emoji symbol is gone; older saved plans are redrawn with the
+      new symbols.
 - [x] Releasing the mouse outside the canvas leaves a wall or wire stuck
       mid-draw. Fixed along with touch support.
+- [ ] The symbols follow common plan-drawing convention, drawn from memory of
+      the ANSI Y32.9 / NECA 100 style. Check them against the legend your
+      jurisdiction or drawing set uses, and edit where they differ.
+- [ ] No way to switch floors. Five floors exist in the data but there is no
+      control for them.
+- [ ] No way to pick a wire type. Seven are defined; every wire is drawn as
+      14/2.
+- [ ] Walls and wires cannot be moved after they are drawn, only deleted.
+- [ ] A symbol legend and count on the plan, and printing the plan.
+- [ ] Background grid drifts out of line with the snap points after panning.
 - [ ] Zoom only works from the two small buttons; no scroll-wheel or pinch
       zoom, and it zooms toward the corner instead of the cursor.
-- [ ] The project name is stored but never shown or editable (line 161).
+- [ ] The project name is stored but never shown or editable.
 
 ### C. Estimates, invoices and bookkeeping (done)
 
@@ -123,8 +136,8 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
       disconnect sizes, AIC ratings, torque values and equipment voltages.
 - [x] **Home Files** screen for choosing what a homeowner or another trade can
       see of a home's record. Preview only: nothing is emailed or shared yet.
-- [ ] Planner wire types and the symbol library are not editable yet. They
-      carry colours and shapes, so they need their own editor.
+- [x] The planner's symbol library has its own editor (see Planner above).
+- [ ] Planner wire types are not editable yet.
 - [x] A filed worksheet turns into an invoice: labour as one line with the
       work described, then wire by the foot, boxes, stock (with markup) and
       other materials. The worksheet shows its invoice number and opens it.

@@ -13,11 +13,14 @@ import {
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
 import { appList } from './lib/lists.js';
-import { DEFAULT_COMPANY, calcTotals, money, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
+import { DEFAULT_COMPANY, calcTotals, money, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
 import DocumentsHost from './files/DocumentsHost.jsx';
+import SymbolEditor from './planner/SymbolEditor.jsx';
+import SymbolLibrary from './planner/SymbolLibrary.jsx';
+import { DEFAULT_SYMBOLS, SymbolGlyph, deviceFromSymbol, hitRadius, normalizeFloorData, normalizeSymbols } from './planner/symbols.jsx';
 import { documentsFor, requestUpload, viewDocument } from './lib/documents.js';
-import { MoneyTile } from './financials/ui.jsx';
+import { ConfirmDialog, MoneyTile } from './financials/ui.jsx';
 
 // --- CONSTANTS & CONFIGURATION ---
 
@@ -65,19 +68,6 @@ const WIRE_TYPES = [
   { id: '6-2',  label: '6/2 (60A)',  color: '#1F2937', width: 6 }, 
 ];
 
-const SYMBOLS = [
-  // --- POWER ---
-  { id: 'duplex', label: 'Duplex 15A', icon: '🔌', type: 'device', width: 20, height: 20, color: '#2563EB', category: 'Power' },
-  { id: 'dup_20', label: 'Duplex 20A', icon: '⊢⊣', type: 'device', width: 20, height: 20, color: '#2563EB', category: 'Power' },
-  { id: 'gfi', label: 'GFI 15A', icon: 'GFI', type: 'device', width: 20, height: 20, color: '#DC2626', category: 'Power' },
-  { id: 'switch_1p', label: 'Switch', icon: '$', type: 'device', width: 20, height: 20, color: '#059669', category: 'Switch' },
-  { id: 'can_6', label: '6" Can', icon: '○', type: 'device', width: 28, height: 28, color: '#FBBF24', shape: 'circle', category: 'Light' },
-  { id: 'fan', label: 'Fan', icon: '⊗', type: 'device', width: 32, height: 32, color: '#7C3AED', category: 'Light' },
-  { id: 'main_200', label: 'Main 200A', icon: 'MP2', type: 'device', width: 32, height: 20, color: '#1F2937', category: 'Service' },
-  { id: 'smoke', label: 'Smoke', icon: 'S', type: 'device', width: 22, height: 22, color: '#EF4444', shape: 'circle', category: 'Safety' },
-];
-
-const CATEGORIES = [...new Set(SYMBOLS.map(s => s.category))];
 const FLOORS = [
   { id: 'basement', label: 'Basement' },
   { id: 'main', label: 'Main Floor' },
@@ -201,7 +191,13 @@ export default function SparkswerksBusinessSuite() {
   const [contractClauses, setContractClauses] = usePersistentState('contractClauses', INITIAL_CONTRACT_CLAUSES);
   
   // Planner State
-  const [floorData, setFloorData] = usePersistentState('floorData', { basement: [], main: INITIAL_WALLS, second: [], third: [], attic: [] });
+  const [floorData, setFloorData] = usePersistentState('floorData', { basement: [], main: INITIAL_WALLS, second: [], third: [], attic: [] }, normalizeFloorData);
+  // The symbol library: the standard set to start with, then whatever the user changes or adds.
+  const [symbols, setSymbols] = usePersistentState('plannerSymbols', DEFAULT_SYMBOLS, normalizeSymbols);
+  const [symbolEditMode, setSymbolEditMode] = useState(false);
+  const [symbolForm, setSymbolForm] = useState(null); // { symbol } to edit, or { symbol: null } for a new one
+  const [confirmSymbolReset, setConfirmSymbolReset] = useState(false);
+  const [dragging, setDragging] = useState(null); // { id, dx, dy } while a placed symbol is being moved
   const [activeFloor, setActiveFloor] = useState('main');
   const [tool, setTool] = useState('select'); 
   const [wireType, setWireType] = useState(WIRE_TYPES[0]);
@@ -268,12 +264,59 @@ export default function SparkswerksBusinessSuite() {
     }
   }, [currentView]);
 
+  useEffect(() => {
+    if (currentView !== 'planner') return undefined;
+    const onKey = (e) => {
+      if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('[role="dialog"]')) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElementId) { e.preventDefault(); deleteSelected(); }
+      else if ((e.key === 'r' || e.key === 'R') && selectedElementId) rotateSelected();
+      else if (e.key === 'Escape') { setSelectedElementId(null); setTool('select'); setSelectedSymbol(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const updateElements = (newElementsOrFn) => {
     setFloorData(prev => {
       const currentEls = prev[activeFloor];
       const nextEls = typeof newElementsOrFn === 'function' ? newElementsOrFn(currentEls) : newElementsOrFn;
       return { ...prev, [activeFloor]: nextEls };
     });
+  };
+
+  const snapHalf = (v) => Math.round(v / (GRID_SIZE / 2)) * (GRID_SIZE / 2);
+  // Distance from a point to a wall or wire, measured to the drawn length only.
+  const distanceToSegment = (x, y, el) => {
+    const vx = el.x2 - el.x1, vy = el.y2 - el.y1, len = vx * vx + vy * vy;
+    const t = len ? Math.max(0, Math.min(1, ((x - el.x1) * vx + (y - el.y1) * vy) / len)) : 0;
+    return Math.hypot(x - (el.x1 + t * vx), y - (el.y1 + t * vy));
+  };
+  const selectedElement = floorData[activeFloor].find(el => el.id === selectedElementId);
+  const rotateSelected = () => { if (selectedElement?.type === 'device') updateElements(prev => prev.map(el => (el.id === selectedElementId ? { ...el, rotation: ((el.rotation || 0) + 45) % 360 } : el))); };
+  const deleteSelected = () => { if (!selectedElementId) return; updateElements(prev => prev.filter(el => el.id !== selectedElementId)); setSelectedElementId(null); };
+
+  // --- SYMBOL LIBRARY ---
+  const symbolCategories = [...new Set(symbols.map(s => s.category))];
+  const countPlaced = (id) => Object.values(floorData).reduce((n, els) => n + (Array.isArray(els) ? els.filter(el => el.type === 'device' && el.symbolId === id).length : 0), 0);
+  const saveSymbol = (sym, isNew) => {
+    setSymbols(list => (isNew ? [...list, sym] : list.map(s => (s.id === sym.id ? sym : s))));
+    // Symbols already on a plan follow the change.
+    if (!isNew) setFloorData(fd => Object.fromEntries(Object.entries(fd).map(([floor, els]) => [floor, Array.isArray(els) ? els.map(el => (el.type === 'device' && el.symbolId === sym.id ? { ...el, ...deviceFromSymbol(sym) } : el)) : els])));
+    if (selectedSymbol?.id === sym.id) setSelectedSymbol(sym);
+    setSymbolForm(null);
+    showToast(isNew ? 'Symbol added to the library' : 'Symbol saved');
+  };
+  const deleteSymbol = (sym) => {
+    setSymbols(list => list.filter(s => s.id !== sym.id));
+    if (selectedSymbol?.id === sym.id) { setSelectedSymbol(null); setTool('select'); }
+    setSymbolForm(null);
+    showToast('Symbol removed from the library');
+  };
+  const duplicateSymbol = (sym) => setSymbolForm({ symbol: null, seed: { ...sym, id: '', name: `${sym.name} copy`, standard: false } });
+  const restoreStandardSymbols = () => {
+    const missing = DEFAULT_SYMBOLS.filter(d => !symbols.some(s => s.id === d.id));
+    if (missing.length) setSymbols(list => [...list, ...missing]);
+    showToast(missing.length ? `${missing.length} standard symbol${missing.length === 1 ? '' : 's'} restored` : 'No standard symbols were missing');
   };
 
   const getPoint = (e) => {
@@ -294,18 +337,28 @@ export default function SparkswerksBusinessSuite() {
     if (tool === 'wall') setDrawingWall({ x1: sx, y1: sy, x2: sx, y2: sy });
     else if (tool === 'wire') setDrawingWire({ x1: sx, y1: sy, x2: sx, y2: sy, wireType });
     else if (tool === 'device' && selectedSymbol) {
-      const newEl = { ...selectedSymbol, id: Date.now().toString(), type: 'device', x: sx, y: sy, rotation: 0 };
+      // Symbols snap to half a foot so they can sit beside a wall as well as on it.
+      const newEl = { ...deviceFromSymbol(selectedSymbol), id: uid('el'), type: 'device', x: snapHalf(x), y: snapHalf(y), rotation: 0 };
       updateElements(prev => [...prev, newEl]); setSelectedElementId(newEl.id);
     } else if (tool === 'select') {
-      const clicked = floorData[activeFloor].find(el => {
-        if (el.type === 'device') return x >= el.x - 15 && x <= el.x + 15 && y >= el.y - 15 && y <= el.y + 15;
-        return Math.abs((el.y2-el.y1)*x - (el.x2-el.x1)*y + el.x2*el.y1 - el.y2*el.x1) / Math.sqrt(Math.pow(el.y2-el.y1, 2) + Math.pow(el.x2-el.x1, 2)) < 10; 
-      });
-      if (clicked) setSelectedElementId(clicked.id); else { setIsPanning(true); setLastMousePos({ x: e.clientX, y: e.clientY }); setSelectedElementId(null); }
+      const els = floorData[activeFloor];
+      // Symbols sit on top, so look for one first (the most recently placed wins), then walls and wires.
+      const device = [...els].reverse().find(el => el.type === 'device' && Math.hypot(x - el.x, y - el.y) <= hitRadius(el));
+      const clicked = device || els.find(el => el.type !== 'device' && distanceToSegment(x, y, el) < 8);
+      if (clicked) {
+        setSelectedElementId(clicked.id);
+        if (clicked.type === 'device') setDragging({ id: clicked.id, dx: x - clicked.x, dy: y - clicked.y });
+      } else { setIsPanning(true); setLastMousePos({ x: e.clientX, y: e.clientY }); setSelectedElementId(null); }
     }
   };
 
   const handleMove = (e) => {
+    if (dragging) {
+      const { x, y } = getPoint(e);
+      const nx = snapHalf(x - dragging.dx), ny = snapHalf(y - dragging.dy);
+      updateElements(prev => prev.map(el => (el.id === dragging.id && (el.x !== nx || el.y !== ny) ? { ...el, x: nx, y: ny } : el)));
+      return;
+    }
     if (isPanning) {
         const cx = e.touches ? e.touches[0].clientX : e.clientX; const cy = e.touches ? e.touches[0].clientY : e.clientY;
         setPan(prev => ({ x: prev.x + (cx - lastMousePos.x), y: prev.y + (cy - lastMousePos.y) })); setLastMousePos({ x: cx, y: cy }); return;
@@ -315,6 +368,7 @@ export default function SparkswerksBusinessSuite() {
   };
 
   const handleEnd = () => {
+    if (dragging) { setDragging(null); return; }
     if (isPanning) { setIsPanning(false); return; }
     if (drawingWall) { if (drawingWall.x1 !== drawingWall.x2 || drawingWall.y1 !== drawingWall.y2) updateElements(prev => [...prev, { ...drawingWall, id: Date.now().toString(), type: 'wall', width: 6 }]); setDrawingWall(null); } 
     else if (drawingWire) { if (drawingWire.x1 !== drawingWire.x2 || drawingWire.y1 !== drawingWire.y2) updateElements(prev => [...prev, { ...drawingWire, id: Date.now().toString(), type: 'wire' }]); setDrawingWire(null); }
@@ -746,15 +800,15 @@ export default function SparkswerksBusinessSuite() {
   const renderPlanner = () => (
       <div className="flex flex-col sm:flex-row flex-1 overflow-hidden relative h-full">
         {/* Left Sidebar (Tools) */}
-        <aside className="shrink-0 sm:w-16 bg-white border-b sm:border-b-0 sm:border-r border-gray-200 flex sm:flex-col items-center px-3 py-2 sm:px-0 sm:py-4 gap-2 sm:gap-4 z-20 shadow-sm">
+        <aside className="shrink-0 sm:w-16 bg-white border-b sm:border-b-0 sm:border-r border-gray-200 flex sm:flex-col items-center px-3 py-1 sm:px-0 sm:py-4 gap-2 sm:gap-4 z-20 shadow-sm [&_button]:p-2 sm:[&_button]:p-3">
           <button onClick={() => { setTool('select'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'select' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Select"><MousePointer size={24} /></button>
           <button onClick={() => { setTool('wall'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'wall' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Draw Wall"><Square size={24} /></button>
           <button onClick={() => { setTool('wire'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'wire' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Draw Wire"><Cable size={24} /></button>
           <div className="w-px h-8 sm:w-8 sm:h-px bg-gray-200 sm:my-2"></div>
           {selectedElementId && (
             <div className="flex sm:flex-col gap-2">
-               <button onClick={() => {}} className="p-3 bg-gray-50 text-gray-700 hover:bg-gray-200 rounded-xl" title="Rotate"><RotateCw size={20} /></button>
-               <button onClick={() => {}} className="p-3 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl" title="Delete"><Trash2 size={20} /></button>
+               {selectedElement?.type === 'device' && <button onClick={rotateSelected} className="p-3 bg-gray-50 text-gray-700 hover:bg-gray-200 rounded-xl" title="Rotate" aria-label="Rotate selected symbol"><RotateCw size={20} /></button>}
+               <button onClick={deleteSelected} className="p-3 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl" title="Delete" aria-label="Delete selected item"><Trash2 size={20} /></button>
             </div>
           )}
         </aside>
@@ -781,21 +835,21 @@ export default function SparkswerksBusinessSuite() {
                 <g transform={`translate(${pan.x},${pan.y}) scale(${scale})`}>
                     <rect x={0} y={0} width={SHEET_WIDTH * PIXELS_PER_FOOT} height={SHEET_HEIGHT * PIXELS_PER_FOOT} fill="none" stroke="#EF4444" strokeWidth={2 / scale} strokeDasharray="20,10" opacity={0.3} />
                     {floorData[activeFloor].filter(e => e.type === 'wall').map(w => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke="#374151" strokeWidth={w.width} strokeLinecap="square" className={selectedElementId === w.id ? "opacity-60" : ""} />)}
-                    {floorData[activeFloor].filter(e => e.type === 'wire').map(w => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={w.wireType.color} strokeWidth={w.wireType.width} strokeDasharray={w.wireType.dashed ? "8,4" : "none"} strokeLinecap="round" />)}
+                    {floorData[activeFloor].filter(e => e.type === 'wire').map(w => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={w.wireType.color} strokeWidth={w.wireType.width} strokeDasharray={w.wireType.dashed ? "8,4" : "none"} strokeLinecap="round" className={selectedElementId === w.id ? "opacity-50" : ""} />)}
                     {drawingWall && <line x1={drawingWall.x1} y1={drawingWall.y1} x2={drawingWall.x2} y2={drawingWall.y2} stroke="#374151" strokeWidth={6} opacity="0.5" />}
                     {drawingWire && <line x1={drawingWire.x1} y1={drawingWire.y1} x2={drawingWire.x2} y2={drawingWire.y2} stroke={drawingWire.wireType.color} strokeWidth={drawingWire.wireType.width} opacity="0.6" />}
                     {floorData[activeFloor].filter(e => e.type === 'device').map(d => (
-                        <g key={d.id} transform={`translate(${d.x},${d.y}) rotate(${d.rotation})`}>
-                            {selectedElementId === d.id && <circle r="24" fill="none" stroke="#3B82F6" strokeWidth="2" strokeDasharray="4,2" />}
-                            {d.shape === 'circle' ? <circle r={d.width/2} fill="white" stroke={d.color} strokeWidth="2" /> : <rect x={-d.width/2} y={-d.height/2} width={d.width} height={d.height} fill="white" stroke={d.color} strokeWidth="2" rx="2" />}
-                            <text y="3" textAnchor="middle" fontSize="9" fontWeight="bold" fill={d.color} style={{pointerEvents:'none'}}>{d.icon}</text>
+                        <g key={d.id} transform={`translate(${d.x},${d.y})`} data-device={d.symbolId || 'custom'}>
+                            <title>{d.label}</title>
+                            {selectedElementId === d.id && <circle r={hitRadius(d) + 9} fill="none" stroke="#3B82F6" strokeWidth="2" strokeDasharray="4,2" />}
+                            <SymbolGlyph symbol={d} rotation={d.rotation || 0} />
                         </g>
                     ))}
                 </g>
             </svg>
             
             <div className="absolute bottom-0 left-0 right-0 h-8 bg-white border-t border-gray-200 flex items-center px-4 justify-between text-xs text-gray-500 z-20">
-                <span className="truncate">Drag empty space to Pan. Use toolbar to draw.</span>
+                <span className="truncate" data-testid="planner-status">{tool === 'device' && selectedSymbol ? `Placing: ${selectedSymbol.name}. Click the plan to place it.` : selectedElement?.type === 'device' ? `Selected: ${selectedElement.label}. Drag to move, R to rotate, Delete to remove.` : selectedElement ? 'Selected. Press Delete to remove it.' : 'Drag empty space to pan. Pick a symbol on the right to place it.'}</span>
                 <div className="shrink-0 flex items-center gap-2 pl-2">
                     <button onClick={() => setScale(s => Math.max(0.2, s - 0.1))}><ZoomOut size={14} /></button>
                     <span>{Math.round(scale * 100)}%</span>
@@ -804,17 +858,33 @@ export default function SparkswerksBusinessSuite() {
             </div>
         </main>
 
-        <div className="shrink-0 sm:w-64 bg-white border-t sm:border-t-0 sm:border-l border-slate-200 p-2 sm:p-4 overflow-x-auto sm:overflow-y-auto">
-            <h3 className="hidden sm:block font-bold text-xs text-slate-500 mb-2 uppercase">Library</h3>
-            <div className="flex sm:grid sm:grid-cols-3 gap-2">
-                {SYMBOLS.map(sym => (
-                    <button key={sym.id} onClick={() => { setTool('device'); setSelectedSymbol(sym); }} className={`shrink-0 w-16 sm:w-auto flex flex-col items-center gap-1 p-2 rounded border border-transparent hover:border-blue-200 hover:bg-blue-50 transition ${tool === 'device' && selectedSymbol?.id === sym.id ? 'bg-blue-50 border-blue-300' : ''}`}>
-                        <div className="w-8 h-8 flex items-center justify-center rounded bg-white border border-gray-100 shadow-sm text-xs font-bold" style={{ color: sym.color }}>{sym.icon}</div>
-                        <span className="text-[9px] text-gray-500 truncate w-full text-center">{sym.label}</span>
-                    </button>
-                ))}
-            </div>
-        </div>
+        <SymbolLibrary
+            symbols={symbols} selectedId={selectedSymbol?.id} placing={tool === 'device'}
+            onPick={(sym) => { setTool('device'); setSelectedSymbol(sym); setSelectedElementId(null); }}
+            onEdit={(sym) => setSymbolForm({ symbol: sym })} onNew={() => setSymbolForm({ symbol: null })}
+            editMode={symbolEditMode} setEditMode={setSymbolEditMode}
+            onRestore={restoreStandardSymbols} onReset={() => setConfirmSymbolReset(true)}
+        />
+        {symbolForm && (
+            <SymbolEditor
+                key={symbolForm.symbol?.id || (symbolForm.seed ? 'copy' : 'new')}
+                symbol={symbolForm.symbol || (symbolForm.seed ? { ...symbolForm.seed } : null)}
+                treatAsNew={!symbolForm.symbol}
+                categories={symbolCategories}
+                usedCount={symbolForm.symbol ? countPlaced(symbolForm.symbol.id) : 0}
+                onSave={saveSymbol} onDelete={deleteSymbol} onDuplicate={duplicateSymbol}
+                onClose={() => setSymbolForm(null)}
+            />
+        )}
+        {confirmSymbolReset && (
+            <ConfirmDialog
+                title="Reset the symbol library?"
+                message="This puts back the standard symbols and removes the ones you added or changed. Symbols already on your plans stay as they are."
+                confirmLabel="Reset library"
+                onCancel={() => setConfirmSymbolReset(false)}
+                onConfirm={() => { setSymbols(DEFAULT_SYMBOLS); setSelectedSymbol(null); setTool('select'); setConfirmSymbolReset(false); showToast('Symbol library reset to standard'); }}
+            />
+        )}
       </div>
   );
 
