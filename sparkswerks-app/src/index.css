@@ -7,3 +7,8 @@ body,
 #root {
   height: 100%;
 }
+
+/* The app has a light design only; keep form fields and default text light in dark mode. */
+:root {
+  color-scheme: light;
+}

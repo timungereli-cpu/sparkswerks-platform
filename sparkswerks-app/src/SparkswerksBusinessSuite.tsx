@@ -1095,7 +1095,7 @@ export default function SparkswerksBusinessSuite() {
   );
 
   return (
-    <div className="flex flex-col h-dvh bg-slate-50 font-sans overflow-hidden">
+    <div className="flex flex-col h-dvh bg-slate-50 text-black font-sans overflow-hidden" style={{ colorScheme: 'light' }}>
       {notification && <Toast message={notification} onClose={() => setNotification(null)} />}
 
       {/* CLIENT MANAGER MODAL */}
@@ -1109,7 +1109,7 @@ export default function SparkswerksBusinessSuite() {
                   
                   <div className="bg-slate-50 p-4 rounded-lg mb-6 border border-slate-200">
                       <h3 className="text-xs font-bold text-slate-500 uppercase mb-3">Add New Client</h3>
-                      <div className="grid gap-3">
+                      <div className="grid grid-cols-1 gap-3">
                           <input className="p-2 border rounded text-sm" placeholder="Full Name" value={newClientData.name} onChange={e => setNewClientData({...newClientData, name: e.target.value})}/>
                           <input className="p-2 border rounded text-sm" placeholder="Address" value={newClientData.address} onChange={e => setNewClientData({...newClientData, address: e.target.value})}/>
                           <div className="flex gap-3">

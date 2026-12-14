@@ -27,6 +27,13 @@ work, in the order I would build it.
       not yet on a real phone.
 - [x] **Equipment voltage shows the wrong value.** New items now show 240V.
 
+- [x] **Typed text was invisible in dark mode.** With the device or the
+      Claude app in dark mode, text and form fields with no colour of their
+      own turned white on the app's white backgrounds. The app is now pinned
+      to its light design.
+- [x] **Clients window scrolled sideways** because its fields were wider than
+      the window.
+
 ### B. Planner
 
 - [ ] Rotate and Delete buttons do nothing (lines 978 and 979).
@@ -185,5 +192,7 @@ work, in the order I would build it.
       line between free and paid.
 - [ ] **AI help**, once the basics are solid: describe a job and get a draft
       estimate, or photograph a panel and fill in its schedule.
+- [ ] **Dark theme**, designed properly, for anyone who prefers it. The app
+      is light-only for now.
 - [ ] **Branding decision:** Sparkswerks or Electricians United as the
       product name, then publish to electriciansunited.com.
