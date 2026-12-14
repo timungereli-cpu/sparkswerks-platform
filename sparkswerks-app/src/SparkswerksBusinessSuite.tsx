@@ -98,7 +98,7 @@ const CIRCUIT_SIZES = [8, 12, 16, 20, 24, 30, 32, 40, 42, 44, 60];
 const MAIN_BREAKER_SIZES = ["N/A", "60", "100", "125", "150", "200", "225", "400", "600", "800", "1000", "1200", "1600"];
 const AMPACITY_SIZES = ["100", "125", "200", "225", "400", "600", "800", "1000", "1200"];
 const TORQUE_VALUES = [
-  "Verified", "See Mfg Spec",
+  "Not checked", "Verified", "See Mfg Spec",
   "20 in-lbs", "25 in-lbs", "30 in-lbs", "35 in-lbs", "40 in-lbs", "45 in-lbs", "50 in-lbs",
   "75 in-lbs", "100 in-lbs", "110 in-lbs", "120 in-lbs", "135 in-lbs", "150 in-lbs",
   "200 in-lbs", "250 in-lbs", "275 in-lbs", "325 in-lbs", "375 in-lbs", "500 in-lbs"
@@ -108,6 +108,67 @@ const PANEL_MANUFACTURERS = [
   "Square D Hom", "Square D QO", "Eaton BR", "Eaton CH", "Siemens", 
   "General Electric", "ABB", "Challenger BR", "Bryant BR", "Murray BR", 
   "Square D QOB", "General Electric THQB", "Eaton BAB/GHB", "Siemens B type", "Square D I-Line"
+];
+
+// --- SAVING (browser storage) ---
+// Business data is kept in this browser's localStorage so it survives a refresh.
+// It is per device and per browser: it does not sync anywhere.
+
+const STORAGE_PREFIX = 'sparkswerks.v1.';
+
+const storageAvailable = (() => {
+  try {
+    const probe = STORAGE_PREFIX + 'probe';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    return true;
+  } catch (err) {
+    return false;
+  }
+})();
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+const loadSaved = (key, fallback) => {
+  if (!storageAvailable) return fallback;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
+    if (raw === null) return fallback;
+    const saved = JSON.parse(raw);
+    // Keep any keys a newer version of the app has added to an object-shaped default.
+    if (isPlainObject(fallback) && isPlainObject(saved)) return { ...fallback, ...saved };
+    if (Array.isArray(fallback) !== Array.isArray(saved)) return fallback;
+    return saved;
+  } catch (err) {
+    return fallback;
+  }
+};
+
+const usePersistentState = (key, initial) => {
+  const [value, setValue] = useState(() => loadSaved(key, typeof initial === 'function' ? initial() : initial));
+  useEffect(() => {
+    if (!storageAvailable) return;
+    try {
+      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
+    } catch (err) {
+      // Storage is full or was switched off mid-session; keep working from memory.
+    }
+  }, [key, value]);
+  return [value, setValue];
+};
+
+const INITIAL_WALLS = [
+  { id: 'w1', type: 'wall', x1: 60, y1: 60, x2: 560, y2: 60, width: 6 },
+  { id: 'w2', type: 'wall', x1: 560, y1: 60, x2: 560, y2: 460, width: 6 },
+  { id: 'w3', type: 'wall', x1: 560, y1: 460, x2: 60, y2: 460, width: 6 },
+  { id: 'w4', type: 'wall', x1: 60, y1: 460, x2: 60, y2: 60, width: 6 },
+];
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'Hub', Icon: Home },
+  { id: 'planner', label: 'Planner', Icon: PenTool },
+  { id: 'financials', label: 'Financials', Icon: DollarSign },
+  { id: 'operations', label: 'Operations', Icon: ClipboardCheck },
 ];
 
 const Ruler = ({ position, pan, scale, size }) => {
@@ -161,17 +222,17 @@ export default function SparkswerksBusinessSuite() {
   const [projectName, setProjectName] = useState('New Project');
   
   // DATA STATE
-  const [clients, setClients] = useState(INITIAL_CLIENTS);
-  const [selectedClient, setSelectedClient] = useState(INITIAL_CLIENTS[0]);
-  const [serviceItems, setServiceItems] = useState(INITIAL_SERVICE_ITEMS);
-  const [contractClauses, setContractClauses] = useState(INITIAL_CONTRACT_CLAUSES);
+  const [clients, setClients] = usePersistentState('clients', INITIAL_CLIENTS);
+  const [selectedClient, setSelectedClient] = usePersistentState('selectedClient', INITIAL_CLIENTS[0]);
+  const [serviceItems, setServiceItems] = usePersistentState('serviceItems', INITIAL_SERVICE_ITEMS);
+  const [contractClauses, setContractClauses] = usePersistentState('contractClauses', INITIAL_CONTRACT_CLAUSES);
   
   // CLIENT MANAGER STATE
   const [isClientManagerOpen, setIsClientManagerOpen] = useState(false);
   const [newClientData, setNewClientData] = useState({ name: '', address: '', phone: '', email: '' });
 
   // Planner State
-  const [floorData, setFloorData] = useState({ basement: [], main: [], second: [], third: [], attic: [] });
+  const [floorData, setFloorData] = usePersistentState('floorData', { basement: [], main: INITIAL_WALLS, second: [], third: [], attic: [] });
   const [activeFloor, setActiveFloor] = useState('main');
   const [tool, setTool] = useState('select'); 
   const [wireType, setWireType] = useState(WIRE_TYPES[0]);
@@ -188,10 +249,10 @@ export default function SparkswerksBusinessSuite() {
   const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
 
   // Financials State
-  const [estimates, setEstimates] = useState([]);
-  const [currentEstimate, setCurrentEstimate] = useState({ items: [], total: 0 });
-  const [invoices, setInvoices] = useState([]);
-  const [bookkeepingEntries, setBookkeepingEntries] = useState([
+  const [estimates, setEstimates] = usePersistentState('estimates', []);
+  const [currentEstimate, setCurrentEstimate] = usePersistentState('currentEstimate', { items: [], total: 0 });
+  const [invoices, setInvoices] = usePersistentState('invoices', []);
+  const [bookkeepingEntries, setBookkeepingEntries] = usePersistentState('bookkeepingEntries', [
       { id: 1, date: '2025-01-02', desc: 'Home Depot - Materials', amount: -450.00, type: 'expense' },
       { id: 2, date: '2025-01-05', desc: 'Gas Station', amount: -65.00, type: 'expense' }
   ]);
@@ -200,27 +261,27 @@ export default function SparkswerksBusinessSuite() {
 
   // Operations - Inspection/Audit State
   const [maintenanceTab, setMaintenanceTab] = useState('rooms');
-  const [roomList, setRoomList] = useState(LUXURY_ROOMS.map((name, i) => ({
+  const [roomList, setRoomList] = usePersistentState('roomList', () => LUXURY_ROOMS.map((name, i) => ({
       id: `def-${i}`, name, fixtures: [], controls: [], isNoteOpen: false, notes: "",
       deviceCounts: { receptacles: {count:0, color:'White'}, switch1p: {count:0, color:'White'}, switch3w: {count:0, color:'White'}, switch4w: {count:0, color:'White'}, smoke: {count:0}, co: {count:0} }
   })));
   const [expandedRoomIds, setExpandedRoomIds] = useState({});
-  const [systemHealth, setSystemHealth] = useState({
+  const [systemHealth, setSystemHealth] = usePersistentState('systemHealth', {
     disconnects: [], mainPanels: [], subPanels: [], disconnects60: [], acPanels: [], poolPanels: []
   });
   const [expandedSysItems, setExpandedSysItems] = useState({});
-  const [equipmentLog, setEquipmentLog] = useState([]);
+  const [equipmentLog, setEquipmentLog] = usePersistentState('equipmentLog', []);
   const [isAddingRoom, setIsAddingRoom] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
   const newRoomInputRef = useRef(null);
 
   // Operations - Contracts & Simple Inventory
-  const [inventory, setInventory] = useState([
+  const [inventory, setInventory] = usePersistentState('inventory', [
       {id: 1, name: "200A Panel", qty: 2, price: 150},
       {id: 2, name: "14/2 Romex 250'", qty: 5, price: 120}
   ]);
-  const [activeContractClauses, setActiveContractClauses] = useState(INITIAL_CONTRACT_CLAUSES.filter(c => c.required).map(c => c.id));
-  const [contractSigned, setContractSigned] = useState(false);
+  const [activeContractClauses, setActiveContractClauses] = usePersistentState('activeContractClauses', INITIAL_CONTRACT_CLAUSES.filter(c => c.required).map(c => c.id));
+  const [contractSigned, setContractSigned] = usePersistentState('contractSigned', false);
   const [isEditingContractTemplate, setIsEditingContractTemplate] = useState(false); // New Edit Mode for Contracts
 
   const showToast = (msg) => {
@@ -244,16 +305,6 @@ export default function SparkswerksBusinessSuite() {
   };
 
   // --- PLANNER LOGIC ---
-  useEffect(() => {
-    const initialWalls = [
-      { id: 'w1', type: 'wall', x1: 60, y1: 60, x2: 560, y2: 60, width: 6 },
-      { id: 'w2', type: 'wall', x1: 560, y1: 60, x2: 560, y2: 460, width: 6 },
-      { id: 'w3', type: 'wall', x1: 560, y1: 460, x2: 60, y2: 460, width: 6 },
-      { id: 'w4', type: 'wall', x1: 60, y1: 460, x2: 60, y2: 60, width: 6 },
-    ];
-    setFloorData(prev => ({ ...prev, main: initialWalls }));
-  }, []);
-
   useLayoutEffect(() => {
     const updateSize = () => { if(containerRef.current) { const { width, height } = containerRef.current.getBoundingClientRect(); setCanvasSize({ width, height }); } };
     if (currentView === 'planner') {
@@ -279,6 +330,9 @@ export default function SparkswerksBusinessSuite() {
   };
 
   const handleStart = (e) => {
+    if (e.isPrimary === false) return; // ignore extra fingers
+    // Keep receiving this pointer even if it leaves the canvas, so a draw always finishes.
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
     if (tool === 'select' && !selectedElementId && e.target === canvasRef.current || e.button === 1) { setIsPanning(true); setLastMousePos({ x: e.clientX, y: e.clientY }); return; }
     const { x, y } = getPoint(e);
     const sx = Math.round(x / GRID_SIZE) * GRID_SIZE;
@@ -440,7 +494,7 @@ export default function SparkswerksBusinessSuite() {
   };
 
   const addSysItem = (type, initialData) => {
-      const defaultData = { torque: 'Verified', torqueMainBreaker: 'Verified', torqueMainLugs: 'Verified', torqueNeutral: 'Verified', torqueNeutralBar: 'Verified', torqueGroundBar: 'Verified', torqueEquipGround: 'Verified', ampacity: '200', mainBreaker: '200', manufacturer: PANEL_MANUFACTURERS[0], ...initialData };
+      const defaultData = { torque: 'Not checked', torqueMainBreaker: 'Not checked', torqueMainLugs: 'Not checked', torqueNeutral: 'Not checked', torqueNeutralBar: 'Not checked', torqueGroundBar: 'Not checked', torqueEquipGround: 'Not checked', ampacity: '200', mainBreaker: '200', manufacturer: PANEL_MANUFACTURERS[0], ...initialData };
       setSystemHealth(prev => ({ ...prev, [type]: [...prev[type], { id: Date.now(), ...defaultData }] }));
   };
   const updateSysItem = (type, id, field, val) => { setSystemHealth(prev => ({ ...prev, [type]: prev[type].map(i => i.id === id ? { ...i, [field]: val } : i) })); };
@@ -455,14 +509,14 @@ export default function SparkswerksBusinessSuite() {
      })}));
   };
 
-  const addEquipment = () => { setEquipmentLog([...equipmentLog, { id: Date.now(), name: '', type: '', volts: '240', amps: '', watts: '', serial: '', model: '' }]); };
+  const addEquipment = () => { setEquipmentLog([...equipmentLog, { id: Date.now(), name: '', type: '', volts: '240V', amps: '', watts: '', serial: '', model: '' }]); };
   const updateEquipment = (id, field, val) => { setEquipmentLog(prev => prev.map(eq => eq.id === id ? { ...eq, [field]: val } : eq)); };
   const removeEquipment = (id) => { setEquipmentLog(prev => prev.filter(eq => eq.id !== id)); };
 
   // --- RENDERERS ---
 
   const renderDashboard = () => (
-      <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in">
+      <div className="h-full overflow-y-auto content-start p-4 sm:p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 animate-in fade-in">
           <div className="col-span-full mb-4">
               <h1 className="text-3xl font-bold text-slate-800">Welcome, Contractor</h1>
               <p className="text-slate-500">Business Overview for {new Date().toLocaleDateString()}</p>
@@ -492,30 +546,30 @@ export default function SparkswerksBusinessSuite() {
               </div>
           </button>
 
-          <div className="col-span-full bg-gradient-to-r from-slate-900 to-slate-800 rounded-xl p-6 text-white flex justify-between items-center mt-4">
+          <div className="col-span-full bg-gradient-to-r from-slate-900 to-slate-800 rounded-xl p-6 text-white flex flex-col sm:flex-row gap-4 sm:justify-between sm:items-center mt-4">
               <div>
                   <h3 className="font-bold text-xl mb-1">Upgrade to Pro</h3>
                   <p className="text-slate-300 text-sm">Get unlimited invoices and AI features.</p>
               </div>
-              <button className="bg-yellow-500 text-slate-900 px-6 py-2 rounded-lg font-bold hover:bg-yellow-400 transition shadow-lg">Subscribe $29/mo</button>
+              <button className="shrink-0 bg-yellow-500 text-slate-900 px-6 py-2 rounded-lg font-bold hover:bg-yellow-400 transition shadow-lg">Subscribe $29/mo</button>
           </div>
       </div>
   );
 
   const renderFinancials = () => (
-      <div className="flex h-full bg-slate-50">
-          <aside className="w-64 bg-white border-r border-slate-200 p-4 flex flex-col gap-2">
-              <h2 className="font-bold text-slate-400 text-xs uppercase mb-2">Finance Modules</h2>
-              <button onClick={() => setFinancialView('estimates')} className={`flex items-center gap-3 p-3 rounded-lg font-medium ${financialView === 'estimates' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><FileText size={18}/> Estimates</button>
-              <button onClick={() => setFinancialView('invoices')} className={`flex items-center gap-3 p-3 rounded-lg font-medium ${financialView === 'invoices' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><CreditCard size={18}/> Invoices</button>
-              <button onClick={() => setFinancialView('bookkeeping')} className={`flex items-center gap-3 p-3 rounded-lg font-medium ${financialView === 'bookkeeping' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><PieChart size={18}/> Bookkeeping</button>
+      <div className="flex flex-col md:flex-row h-full bg-slate-50">
+          <aside className="shrink-0 md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-2 md:p-4 flex md:flex-col gap-2 overflow-x-auto">
+              <h2 className="hidden md:block font-bold text-slate-400 text-xs uppercase mb-2">Finance Modules</h2>
+              <button onClick={() => setFinancialView('estimates')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${financialView === 'estimates' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><FileText size={18}/> Estimates</button>
+              <button onClick={() => setFinancialView('invoices')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${financialView === 'invoices' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><CreditCard size={18}/> Invoices</button>
+              <button onClick={() => setFinancialView('bookkeeping')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${financialView === 'bookkeeping' ? 'bg-green-50 text-green-700' : 'hover:bg-slate-50 text-slate-600'}`}><PieChart size={18}/> Bookkeeping</button>
           </aside>
           
-          <div className="flex-1 p-6 overflow-y-auto">
+          <div className="flex-1 min-h-0 min-w-0 p-3 sm:p-6 overflow-y-auto">
               {/* ESTIMATE BUILDER */}
               {financialView === 'estimates' && (
               <>
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 mb-6">
                       <div className="flex justify-between items-start mb-6">
                           <div>
                               <h2 className="text-2xl font-bold text-slate-800">New Estimate</h2>
@@ -547,7 +601,7 @@ export default function SparkswerksBusinessSuite() {
                               <div className="bg-slate-50 p-3 rounded border border-slate-200">
                                   <h4 className="text-xs font-bold text-slate-500 mb-2 uppercase">Add Custom Item</h4>
                                   <div className="flex gap-2">
-                                      <input className="flex-1 p-2 border rounded text-sm" placeholder="Item Name" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})}/>
+                                      <input className="flex-1 min-w-0 p-2 border rounded text-sm" placeholder="Item Name" value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})}/>
                                       <input className="w-20 p-2 border rounded text-sm" placeholder="$ Cost" type="number" value={customItem.cost} onChange={e => setCustomItem({...customItem, cost: e.target.value})}/>
                                       <button onClick={addCustomItemToEstimate} className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700"><Plus size={16}/></button>
                                   </div>
@@ -579,7 +633,7 @@ export default function SparkswerksBusinessSuite() {
                   </div>
 
                   <h3 className="font-bold text-slate-700 mb-4">Recent Estimates</h3>
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
                       <table className="w-full text-sm text-left">
                           <thead className="bg-slate-100 text-slate-500 uppercase font-bold text-xs">
                               <tr>
@@ -611,7 +665,7 @@ export default function SparkswerksBusinessSuite() {
 
               {/* INVOICES VIEW */}
               {financialView === 'invoices' && (
-                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
                       <div className="p-6 border-b border-slate-200">
                           <h2 className="text-2xl font-bold text-slate-800">Invoices</h2>
                       </div>
@@ -665,16 +719,16 @@ export default function SparkswerksBusinessSuite() {
 
                       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
                           <h3 className="font-bold text-slate-800 mb-4">Log New Expense</h3>
-                          <div className="flex gap-4 items-end bg-slate-50 p-4 rounded-lg">
+                          <div className="flex flex-col sm:flex-row gap-4 sm:items-end bg-slate-50 p-4 rounded-lg">
                               <div className="flex-1">
                                   <label className="text-xs font-bold text-slate-500 uppercase">Description</label>
                                   <input className="w-full p-2 border rounded text-sm" placeholder="e.g. Home Depot" value={newExpense.desc} onChange={e => setNewExpense({...newExpense, desc: e.target.value})}/>
                               </div>
-                              <div className="w-32">
+                              <div className="sm:w-32">
                                   <label className="text-xs font-bold text-slate-500 uppercase">Amount</label>
                                   <input type="number" className="w-full p-2 border rounded text-sm" placeholder="0.00" value={newExpense.amount} onChange={e => setNewExpense({...newExpense, amount: e.target.value})}/>
                               </div>
-                              <div className="w-40">
+                              <div className="sm:w-40">
                                   <label className="text-xs font-bold text-slate-500 uppercase">Date</label>
                                   <input type="date" className="w-full p-2 border rounded text-sm" value={newExpense.date} onChange={e => setNewExpense({...newExpense, date: e.target.value})}/>
                               </div>
@@ -682,7 +736,7 @@ export default function SparkswerksBusinessSuite() {
                           </div>
                       </div>
 
-                      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
                           <table className="w-full text-sm text-left">
                               <thead className="bg-slate-100 text-slate-500 uppercase font-bold text-xs">
                                   <tr>
@@ -711,18 +765,18 @@ export default function SparkswerksBusinessSuite() {
   );
 
   const renderOperations = () => (
-      <div className="flex h-full bg-slate-50">
-          <aside className="w-64 bg-white border-r border-slate-200 p-4 flex flex-col gap-2">
-              <h2 className="font-bold text-slate-400 text-xs uppercase mb-2">Operations</h2>
-              <button onClick={() => setOperationsView('contracts')} className={`flex items-center gap-3 p-3 rounded-lg font-medium ${operationsView === 'contracts' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><FileSignature size={18}/> Contracts</button>
-              <button onClick={() => setOperationsView('inspections')} className={`flex items-center gap-3 p-3 rounded-lg font-medium ${operationsView === 'inspections' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><ClipboardCheck size={18}/> Inspections</button>
-              <button onClick={() => setOperationsView('inventory')} className={`flex items-center gap-3 p-3 rounded-lg font-medium ${operationsView === 'inventory' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><Box size={18}/> Inventory</button>
+      <div className="flex flex-col md:flex-row h-full bg-slate-50">
+          <aside className="shrink-0 md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-2 md:p-4 flex md:flex-col gap-2 overflow-x-auto">
+              <h2 className="hidden md:block font-bold text-slate-400 text-xs uppercase mb-2">Operations</h2>
+              <button onClick={() => setOperationsView('contracts')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${operationsView === 'contracts' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><FileSignature size={18}/> Contracts</button>
+              <button onClick={() => setOperationsView('inspections')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${operationsView === 'inspections' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><ClipboardCheck size={18}/> Inspections</button>
+              <button onClick={() => setOperationsView('inventory')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${operationsView === 'inventory' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><Box size={18}/> Inventory</button>
           </aside>
 
-          <div className="flex-1 p-6 overflow-y-auto">
+          <div className="flex-1 min-h-0 min-w-0 p-3 sm:p-6 overflow-y-auto">
               {/* --- CONTRACTS VIEW --- */}
               {operationsView === 'contracts' && (
-                  <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-8">
+                  <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-8">
                       <div className="flex justify-end mb-4">
                           <button 
                               onClick={() => setIsEditingContractTemplate(!isEditingContractTemplate)} 
@@ -768,10 +822,10 @@ export default function SparkswerksBusinessSuite() {
                       {!isEditingContractTemplate && (
                           <div className="border-t border-slate-200 pt-6">
                               <div className="flex justify-between items-center">
-                                  <div className="w-1/2 border-b-2 border-slate-300 pb-2">
+                                  <div className="flex-1 min-w-0 mr-3 border-b-2 border-slate-300 pb-2">
                                       {contractSigned ? <span className="font-script text-2xl text-blue-600">John Doe</span> : <span className="text-slate-400 italic">Sign here...</span>}
                                   </div>
-                                  <button onClick={() => { setContractSigned(true); showToast("Contract Signed!"); }} disabled={contractSigned} className={`px-6 py-3 rounded-lg font-bold flex items-center gap-2 ${contractSigned ? 'bg-green-100 text-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}`}>
+                                  <button onClick={() => { setContractSigned(true); showToast("Contract Signed!"); }} disabled={contractSigned} className={`shrink-0 px-4 sm:px-6 py-3 rounded-lg font-bold flex items-center gap-2 ${contractSigned ? 'bg-green-100 text-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}`}>
                                       {contractSigned ? <><CheckSquare size={18}/> Signed</> : <><PenTool size={18}/> Click to Sign</>}
                                   </button>
                               </div>
@@ -798,7 +852,7 @@ export default function SparkswerksBusinessSuite() {
                           <button onClick={() => setMaintenanceTab('equipment')} className={`flex-1 px-4 py-3 font-bold text-xs flex justify-center items-center gap-2 ${maintenanceTab === 'equipment' ? 'border-b-2 border-green-600 text-green-600 bg-green-50' : 'text-gray-600 hover:bg-gray-100'}`}><Box size={16}/> Equip</button>
                           <button onClick={() => setMaintenanceTab('bulbs')} className={`flex-1 px-4 py-3 font-bold text-xs flex justify-center items-center gap-2 ${maintenanceTab === 'bulbs' ? 'border-b-2 border-yellow-500 text-yellow-600 bg-yellow-50' : 'text-gray-600 hover:bg-gray-100'}`}><ShoppingCart size={16}/> Bulbs</button>
                       </div>
-                      <div className="p-6 overflow-y-auto bg-gray-50 max-h-[70vh]">
+                      <div className="p-3 sm:p-6 overflow-y-auto bg-gray-50 max-h-[70vh]">
                           {maintenanceTab === 'rooms' && (
                               <div className="space-y-4">
                                   <div className="flex justify-end gap-2">
@@ -853,7 +907,7 @@ export default function SparkswerksBusinessSuite() {
                               <div className="space-y-6">
                                   {/* Main Disconnects */}
                                   <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                                      <div onClick={() => toggleSysItem('disconnects')} className="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition border-b border-gray-100 cursor-pointer"><h3 className="font-bold text-lg text-slate-800">Main Disconnects</h3><div className="flex items-center gap-3"><button onClick={(e) => { e.stopPropagation(); addSysItem('disconnects', { amps: '200', torque: 'Verified', aic: '22k', location: 'Outdoor' }); }} className="text-xs bg-blue-600 text-white px-2 py-1 rounded font-bold">+ Add</button>{expandedSysItems['disconnects'] ? <ChevronUp size={20}/> : <ChevronDown size={20}/>}</div></div>
+                                      <div onClick={() => toggleSysItem('disconnects')} className="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition border-b border-gray-100 cursor-pointer"><h3 className="font-bold text-lg text-slate-800">Main Disconnects</h3><div className="flex items-center gap-3"><button onClick={(e) => { e.stopPropagation(); addSysItem('disconnects', { amps: '200', torque: 'Not checked', aic: '22k', location: 'Outdoor' }); }} className="text-xs bg-blue-600 text-white px-2 py-1 rounded font-bold">+ Add</button>{expandedSysItems['disconnects'] ? <ChevronUp size={20}/> : <ChevronDown size={20}/>}</div></div>
                                       {expandedSysItems['disconnects'] && (
                                           <div className="p-4 grid gap-3">
                                               {systemHealth.disconnects.map(d => (
@@ -883,16 +937,16 @@ export default function SparkswerksBusinessSuite() {
                                                               <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Size</label><select value={p.size} onChange={e=>updateSysItem(sysType, p.id, 'size', e.target.value)} className="p-1 text-xs border rounded">{CIRCUIT_SIZES.map(s => <option key={s} value={s}>{s} Ckt</option>)}</select></div>
                                                               <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Brk</label><select value={p.mainBreaker} onChange={e=>updateSysItem(sysType, p.id, 'mainBreaker', e.target.value)} className="p-1 text-xs border rounded">{MAIN_BREAKER_SIZES.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
                                                               <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Bus Rating</label><select value={p.ampacity} onChange={e=>updateSysItem(sysType, p.id, 'ampacity', e.target.value)} className="p-1 text-xs border rounded">{AMPACITY_SIZES.map(s => <option key={s} value={s}>{s}A</option>)}</select></div>
-                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Lugs Tq</label><select value={p.torqueMainLugs} onChange={e=>updateSysItem(sysType, p.id, 'torqueMainLugs', e.target.value)} className="p-1 text-xs border rounded w-24">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
-                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Neu Tq</label><select value={p.torqueNeutral} onChange={e=>updateSysItem(sysType, p.id, 'torqueNeutral', e.target.value)} className="p-1 text-xs border rounded w-24">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
-                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Neu Bar Tq</label><select value={p.torqueNeutralBar} onChange={e=>updateSysItem(sysType, p.id, 'torqueNeutralBar', e.target.value)} className="p-1 text-xs border rounded w-24">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
-                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Gnd Bar Tq</label><select value={p.torqueGroundBar} onChange={e=>updateSysItem(sysType, p.id, 'torqueGroundBar', e.target.value)} className="p-1 text-xs border rounded w-24">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
-                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Brk Tq</label><select value={p.torqueMainBreaker} onChange={e=>updateSysItem(sysType, p.id, 'torqueMainBreaker', e.target.value)} className="p-1 text-xs border rounded w-24">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Lugs Tq</label><select value={p.torqueMainLugs} onChange={e=>updateSysItem(sysType, p.id, 'torqueMainLugs', e.target.value)} className="p-1 text-xs border rounded w-28">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Neu Tq</label><select value={p.torqueNeutral} onChange={e=>updateSysItem(sysType, p.id, 'torqueNeutral', e.target.value)} className="p-1 text-xs border rounded w-28">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Neu Bar Tq</label><select value={p.torqueNeutralBar} onChange={e=>updateSysItem(sysType, p.id, 'torqueNeutralBar', e.target.value)} className="p-1 text-xs border rounded w-28">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Gnd Bar Tq</label><select value={p.torqueGroundBar} onChange={e=>updateSysItem(sysType, p.id, 'torqueGroundBar', e.target.value)} className="p-1 text-xs border rounded w-28">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                                              <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Main Brk Tq</label><select value={p.torqueMainBreaker} onChange={e=>updateSysItem(sysType, p.id, 'torqueMainBreaker', e.target.value)} className="p-1 text-xs border rounded w-28">{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
                                                               <div className="flex flex-col"><label className="text-[10px] font-bold text-gray-500">Equip Label</label><select value={p.manufacturer} onChange={e=>updateSysItem(sysType, p.id, 'manufacturer', e.target.value)} className="p-1 text-xs border rounded w-32">{PANEL_MANUFACTURERS.map(m=><option key={m} value={m}>{m}</option>)}</select></div>
                                                               <button onClick={() => removeSysItem(sysType, p.id)} className="ml-auto text-red-500 hover:text-red-700"><Trash2 size={16}/></button>
                                                           </div>
-                                                          <div className="bg-slate-50 p-2 rounded h-40 overflow-y-auto border border-slate-100">
-                                                              <table className="w-full text-xs">
+                                                          <div className="bg-slate-50 p-2 rounded h-40 overflow-auto border border-slate-100">
+                                                              <table className="w-full min-w-[480px] text-xs">
                                                                   <thead><tr><th>#</th><th>Name</th><th>Amps</th><th>Type</th><th>Torque</th></tr></thead>
                                                                   <tbody>
                                                                       {Array.from({length: parseInt(p.size)}).map((_, i) => (
@@ -901,7 +955,7 @@ export default function SparkswerksBusinessSuite() {
                                                                               <td className="p-1"><input className="w-full bg-transparent border-b border-transparent focus:border-blue-500 outline-none" placeholder="Spare" value={p.circuits?.[i+1]?.name||''} onChange={e=>updateCircuit(sysType, p.id, i+1, 'name', e.target.value)}/></td>
                                                                               <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.amps||''} onChange={e=>updateCircuit(sysType, p.id, i+1, 'amps', e.target.value)}><option value="" disabled>Select</option>{BREAKER_AMPS.map(a => <option key={a} value={a}>{a}A</option>)}</select></td>
                                                                               <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.type||'STD'} onChange={e=>updateCircuit(sysType, p.id, i+1, 'type', e.target.value)}><option>STD</option><option>AFCI</option><option>GFCI</option><option>COMBO</option></select></td>
-                                                                              <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.torque||'Verified'} onChange={e=>updateCircuit(sysType, p.id, i+1, 'torque', e.target.value)}>{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></td>
+                                                                              <td className="p-1"><select className="bg-transparent w-full outline-none" value={p.circuits?.[i+1]?.torque||'Not checked'} onChange={e=>updateCircuit(sysType, p.id, i+1, 'torque', e.target.value)}>{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></td>
                                                                           </tr>
                                                                       ))}
                                                                   </tbody>
@@ -916,7 +970,7 @@ export default function SparkswerksBusinessSuite() {
 
                                   {/* 60A Disconnects */}
                                   <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                                      <div onClick={() => toggleSysItem('disconnects60')} className="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition border-b border-gray-100 cursor-pointer"><h3 className="font-bold text-lg text-slate-800">60 Amp Disconnects</h3><div className="flex items-center gap-3"><button onClick={(e) => { e.stopPropagation(); addSysItem('disconnects60', { name: '', loc: 'Outdoor', mca: '', mop: '', wire: '', type: 'CU', torque: 'Verified', fuse: 'Non-Fused' }); }} className="text-xs bg-blue-600 text-white px-2 py-1 rounded font-bold">+ Add</button>{expandedSysItems['disconnects60'] ? <ChevronUp size={20}/> : <ChevronDown size={20}/>}</div></div>
+                                      <div onClick={() => toggleSysItem('disconnects60')} className="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition border-b border-gray-100 cursor-pointer"><h3 className="font-bold text-lg text-slate-800">60 Amp Disconnects</h3><div className="flex items-center gap-3"><button onClick={(e) => { e.stopPropagation(); addSysItem('disconnects60', { name: '', loc: 'Outdoor', mca: '', mop: '', wire: '', type: 'CU', torque: 'Not checked', fuse: 'Non-Fused' }); }} className="text-xs bg-blue-600 text-white px-2 py-1 rounded font-bold">+ Add</button>{expandedSysItems['disconnects60'] ? <ChevronUp size={20}/> : <ChevronDown size={20}/>}</div></div>
                                       {expandedSysItems['disconnects60'] && (
                                           <div className="p-4 grid gap-3">
                                               {systemHealth.disconnects60.map(d => (
@@ -927,7 +981,7 @@ export default function SparkswerksBusinessSuite() {
                                                       <div className="flex flex-col w-16"><label className="font-bold text-gray-500">MOP</label><input className="p-1 border rounded" value={d.mop} onChange={e=>updateSysItem('disconnects60', d.id, 'mop', e.target.value)} placeholder="0"/></div>
                                                       <div className="flex flex-col w-16"><label className="font-bold text-gray-500">Wire</label><input className="p-1 border rounded" value={d.wire} onChange={e=>updateSysItem('disconnects60', d.id, 'wire', e.target.value)} placeholder="AWG"/></div>
                                                       <div className="flex flex-col w-16"><label className="font-bold text-gray-500">Type</label><select className="p-1 border rounded" value={d.type} onChange={e=>updateSysItem('disconnects60', d.id, 'type', e.target.value)}><option>CU</option><option>AL</option></select></div>
-                                                      <div className="flex flex-col w-24"><label className="font-bold text-gray-500">Torque</label><select className="p-1 border rounded" value={d.torque} onChange={e=>updateSysItem('disconnects60', d.id, 'torque', e.target.value)}>{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+                                                      <div className="flex flex-col w-28"><label className="font-bold text-gray-500">Torque</label><select className="p-1 border rounded" value={d.torque} onChange={e=>updateSysItem('disconnects60', d.id, 'torque', e.target.value)}>{TORQUE_VALUES.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
                                                       <div className="flex flex-col w-24"><label className="font-bold text-gray-500">Fuse</label><select className="p-1 border rounded" value={d.fuse} onChange={e=>updateSysItem('disconnects60', d.id, 'fuse', e.target.value)}><option>Non-Fused</option><option>Fused</option></select></div>
                                                       <div className="flex flex-col"><label className="font-bold text-gray-500">Equip Label</label><select value={d.manufacturer} onChange={e=>updateSysItem('disconnects60', d.id, 'manufacturer', e.target.value)} className="p-1 border rounded w-32">{PANEL_MANUFACTURERS.map(m=><option key={m} value={m}>{m}</option>)}</select></div>
                                                       <button onClick={() => removeSysItem('disconnects60', d.id)} className="mb-1 text-red-500 hover:text-red-700"><Trash2 size={16}/></button>
@@ -966,15 +1020,15 @@ export default function SparkswerksBusinessSuite() {
   );
 
   const renderPlanner = () => (
-      <div className="flex flex-1 overflow-hidden relative h-full">
+      <div className="flex flex-col sm:flex-row flex-1 overflow-hidden relative h-full">
         {/* Left Sidebar (Tools) */}
-        <aside className="w-16 bg-white border-r border-gray-200 flex flex-col items-center py-4 gap-4 z-20 shadow-sm hidden sm:flex">
+        <aside className="shrink-0 sm:w-16 bg-white border-b sm:border-b-0 sm:border-r border-gray-200 flex sm:flex-col items-center px-3 py-2 sm:px-0 sm:py-4 gap-2 sm:gap-4 z-20 shadow-sm">
           <button onClick={() => { setTool('select'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'select' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Select"><MousePointer size={24} /></button>
           <button onClick={() => { setTool('wall'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'wall' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Draw Wall"><Square size={24} /></button>
           <button onClick={() => { setTool('wire'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'wire' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Draw Wire"><Cable size={24} /></button>
-          <div className="w-8 h-px bg-gray-200 my-2"></div>
+          <div className="w-px h-8 sm:w-8 sm:h-px bg-gray-200 sm:my-2"></div>
           {selectedElementId && (
-            <div className="flex flex-col gap-2">
+            <div className="flex sm:flex-col gap-2">
                <button onClick={() => {}} className="p-3 bg-gray-50 text-gray-700 hover:bg-gray-200 rounded-xl" title="Rotate"><RotateCw size={20} /></button>
                <button onClick={() => {}} className="p-3 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl" title="Delete"><Trash2 size={20} /></button>
             </div>
@@ -982,7 +1036,7 @@ export default function SparkswerksBusinessSuite() {
         </aside>
 
         {/* Canvas */}
-        <main className="flex-1 relative bg-gray-100 overflow-hidden cursor-crosshair" ref={containerRef}>
+        <main className="flex-1 min-h-0 min-w-0 relative bg-gray-100 overflow-hidden cursor-crosshair" ref={containerRef}>
             <Ruler position="top" pan={pan} scale={scale} size={canvasSize} />
             <Ruler position="bottom" pan={pan} scale={scale} size={canvasSize} />
             <Ruler position="left" pan={pan} scale={scale} size={canvasSize} />
@@ -993,7 +1047,7 @@ export default function SparkswerksBusinessSuite() {
             <svg 
                 ref={canvasRef}
                 width="100%" height="100%" 
-                onMouseDown={handleStart} onMouseMove={handleMove} onMouseUp={handleEnd}
+                onPointerDown={handleStart} onPointerMove={handleMove} onPointerUp={handleEnd} onPointerCancel={handleEnd}
                 className={`w-full h-full touch-none ${isPanning ? 'cursor-grab active:cursor-grabbing' : ''}`}
             >
                 <pattern id="grid" width={GRID_SIZE * scale} height={GRID_SIZE * scale} patternUnits="userSpaceOnUse">
@@ -1017,8 +1071,8 @@ export default function SparkswerksBusinessSuite() {
             </svg>
             
             <div className="absolute bottom-0 left-0 right-0 h-8 bg-white border-t border-gray-200 flex items-center px-4 justify-between text-xs text-gray-500 z-20">
-                <span>Drag empty space to Pan. Use toolbar to draw.</span>
-                <div className="flex items-center gap-2">
+                <span className="truncate">Drag empty space to Pan. Use toolbar to draw.</span>
+                <div className="shrink-0 flex items-center gap-2 pl-2">
                     <button onClick={() => setScale(s => Math.max(0.2, s - 0.1))}><ZoomOut size={14} /></button>
                     <span>{Math.round(scale * 100)}%</span>
                     <button onClick={() => setScale(s => Math.min(3, s + 0.1))}><ZoomIn size={14} /></button>
@@ -1026,11 +1080,11 @@ export default function SparkswerksBusinessSuite() {
             </div>
         </main>
 
-        <div className="w-64 bg-white border-l border-slate-200 p-4 overflow-y-auto hidden sm:block">
-            <h3 className="font-bold text-xs text-slate-500 mb-2 uppercase">Library</h3>
-            <div className="grid grid-cols-3 gap-2">
+        <div className="shrink-0 sm:w-64 bg-white border-t sm:border-t-0 sm:border-l border-slate-200 p-2 sm:p-4 overflow-x-auto sm:overflow-y-auto">
+            <h3 className="hidden sm:block font-bold text-xs text-slate-500 mb-2 uppercase">Library</h3>
+            <div className="flex sm:grid sm:grid-cols-3 gap-2">
                 {SYMBOLS.map(sym => (
-                    <button key={sym.id} onClick={() => { setTool('device'); setSelectedSymbol(sym); }} className={`flex flex-col items-center gap-1 p-2 rounded border border-transparent hover:border-blue-200 hover:bg-blue-50 transition ${tool === 'device' && selectedSymbol?.id === sym.id ? 'bg-blue-50 border-blue-300' : ''}`}>
+                    <button key={sym.id} onClick={() => { setTool('device'); setSelectedSymbol(sym); }} className={`shrink-0 w-16 sm:w-auto flex flex-col items-center gap-1 p-2 rounded border border-transparent hover:border-blue-200 hover:bg-blue-50 transition ${tool === 'device' && selectedSymbol?.id === sym.id ? 'bg-blue-50 border-blue-300' : ''}`}>
                         <div className="w-8 h-8 flex items-center justify-center rounded bg-white border border-gray-100 shadow-sm text-xs font-bold" style={{ color: sym.color }}>{sym.icon}</div>
                         <span className="text-[9px] text-gray-500 truncate w-full text-center">{sym.label}</span>
                     </button>
@@ -1041,13 +1095,13 @@ export default function SparkswerksBusinessSuite() {
   );
 
   return (
-    <div className="flex flex-col h-screen bg-slate-50 font-sans overflow-hidden">
+    <div className="flex flex-col h-dvh bg-slate-50 font-sans overflow-hidden">
       {notification && <Toast message={notification} onClose={() => setNotification(null)} />}
 
       {/* CLIENT MANAGER MODAL */}
       {isClientManagerOpen && (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-              <div className="bg-white w-full max-w-lg rounded-xl shadow-2xl p-6">
+              <div className="bg-white w-full max-w-lg max-h-full overflow-y-auto rounded-xl shadow-2xl p-4 sm:p-6">
                   <div className="flex justify-between items-center mb-6">
                       <h2 className="text-xl font-bold text-slate-800">Client Manager</h2>
                       <button onClick={() => setIsClientManagerOpen(false)} className="hover:bg-slate-100 p-2 rounded-full"><X size={20}/></button>
@@ -1059,8 +1113,8 @@ export default function SparkswerksBusinessSuite() {
                           <input className="p-2 border rounded text-sm" placeholder="Full Name" value={newClientData.name} onChange={e => setNewClientData({...newClientData, name: e.target.value})}/>
                           <input className="p-2 border rounded text-sm" placeholder="Address" value={newClientData.address} onChange={e => setNewClientData({...newClientData, address: e.target.value})}/>
                           <div className="flex gap-3">
-                              <input className="flex-1 p-2 border rounded text-sm" placeholder="Email" value={newClientData.email} onChange={e => setNewClientData({...newClientData, email: e.target.value})}/>
-                              <input className="flex-1 p-2 border rounded text-sm" placeholder="Phone" value={newClientData.phone} onChange={e => setNewClientData({...newClientData, phone: e.target.value})}/>
+                              <input className="flex-1 min-w-0 p-2 border rounded text-sm" placeholder="Email" value={newClientData.email} onChange={e => setNewClientData({...newClientData, email: e.target.value})}/>
+                              <input className="flex-1 min-w-0 p-2 border rounded text-sm" placeholder="Phone" value={newClientData.phone} onChange={e => setNewClientData({...newClientData, phone: e.target.value})}/>
                           </div>
                           <button onClick={handleSaveClient} className="bg-blue-600 text-white py-2 rounded font-bold hover:bg-blue-700 flex items-center justify-center gap-2"><UserPlus size={16}/> Save Client</button>
                       </div>
@@ -1090,7 +1144,7 @@ export default function SparkswerksBusinessSuite() {
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView('dashboard')}>
               <span className="font-bold text-lg">Sparkswerks Business</span>
             </div>
-            <span className="text-[10px] text-slate-400">Suite v4.0</span>
+            <span className="text-[10px] text-slate-400">Suite v4.0 · {storageAvailable ? 'Saved on this device' : 'Not saving: browser storage is off'}</span>
           </div>
         </div>
 
@@ -1114,6 +1168,15 @@ export default function SparkswerksBusinessSuite() {
           {currentView === 'financials' && renderFinancials()}
           {currentView === 'operations' && renderOperations()}
       </div>
+
+      {/* PHONE NAVIGATION */}
+      <nav className="md:hidden shrink-0 grid grid-cols-4 bg-slate-900 border-t border-slate-800 z-30" aria-label="Main">
+          {NAV_ITEMS.map(({ id, label, Icon }) => (
+              <button key={id} onClick={() => setCurrentView(id)} aria-current={currentView === id ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-bold transition ${currentView === id ? 'text-yellow-400' : 'text-slate-400'}`}>
+                  <Icon size={20}/>{label}
+              </button>
+          ))}
+      </nav>
       <style>{`.font-script { font-family: 'Brush Script MT', cursive; }`}</style>
     </div>
   );

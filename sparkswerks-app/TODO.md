@@ -1,7 +1,7 @@
 # Sparkswerks Business Suite: to-do list
 
 Based on a full read of `src/SparkswerksBusinessSuite.tsx` and a click-through
-of every screen. Line numbers refer to that file.
+of every screen. Line numbers refer to that file as first uploaded; they have shifted since.
 
 Part 1 is what the app already shows but does not do correctly. Part 2 is new
 work, in the order I would build it.
@@ -10,24 +10,22 @@ work, in the order I would build it.
 
 ## Part 1: Corrections to the existing app
 
-### A. Fix first
+### A. Fix first (done)
 
-- [ ] **Nothing is saved.** Every client, estimate, invoice, plan and audit
-      lives in memory and resets on refresh. Save to the browser as a first
-      step (a real database is in Part 2).
-- [ ] **Safety audit defaults to "Verified".** New panels, disconnects and
-      every circuit start with torque set to "Verified" before anyone has
-      checked them (lines 443, 904). Default should be blank or "Not checked".
-- [ ] **Phone layout is unusable.** The top tabs are hidden below tablet width
-      with no menu to replace them (line 1098), the hub page cannot scroll
-      (line 1111), the planner tools and symbol library are hidden (lines 971,
-      1029), and the Financials and Operations side menus take most of the
-      screen (lines 507, 715).
-- [ ] **Planner does not respond to touch.** The canvas only listens for mouse
-      events (line 996), so nothing can be drawn on a phone or tablet.
-- [ ] **Equipment voltage shows the wrong value.** New items are stored as
-      `240` but the choices are `120V / 208V / 240V`, so the box displays 120V
-      (lines 458, 944).
+- [x] **Nothing is saved.** Clients, estimates, invoices, plans, contracts
+      and audits are now kept in the browser and survive a refresh. This is
+      per device and per browser; it does not sync (a real database is in
+      Part 2). The header shows "Saved on this device", or a warning if the
+      browser has storage switched off.
+- [x] **Safety audit defaults to "Verified".** New panels, disconnects and
+      circuits now start as "Not checked".
+- [x] **Phone layout is unusable.** Added a bottom tab bar on phones, the hub
+      scrolls, the planner tools and symbol library are shown, and the
+      Financials and Operations side menus become a tab strip.
+- [x] **Planner does not respond to touch.** The canvas now takes finger, pen
+      and mouse input. Checked in a phone-sized browser with simulated touch,
+      not yet on a real phone.
+- [x] **Equipment voltage shows the wrong value.** New items now show 240V.
 
 ### B. Planner
 
@@ -43,8 +41,8 @@ work, in the order I would build it.
       (line 999).
 - [ ] The "Duplex 15A" symbol is an emoji and renders as a dark blob on the
       plan (line 63).
-- [ ] Releasing the mouse outside the canvas leaves a wall or wire stuck
-      mid-draw.
+- [x] Releasing the mouse outside the canvas leaves a wall or wire stuck
+      mid-draw. Fixed along with touch support.
 - [ ] Zoom only works from the two small buttons; no scroll-wheel or pinch
       zoom, and it zooms toward the corner instead of the cursor.
 - [ ] The project name is stored but never shown or editable (line 161).
