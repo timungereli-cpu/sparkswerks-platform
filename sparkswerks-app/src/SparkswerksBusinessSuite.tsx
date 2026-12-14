@@ -15,6 +15,8 @@ import { storageAvailable, usePersistentState } from './lib/storage.js';
 import { appList } from './lib/lists.js';
 import { DEFAULT_COMPANY, calcTotals, money, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
+import DocumentsHost from './files/DocumentsHost.jsx';
+import { documentsFor, requestUpload, viewDocument } from './lib/documents.js';
 import { MoneyTile } from './financials/ui.jsx';
 
 // --- CONSTANTS & CONFIGURATION ---
@@ -180,6 +182,8 @@ export default function SparkswerksBusinessSuite() {
   // Navigation State
   // The Settings add-on calls this after it edits a list, so open screens pick up the change.
   const [, forceRefresh] = useState(0);
+  // A request from the worksheets add-on for the invoice screen: bill a worksheet, or open an invoice.
+  const [incoming, setIncoming] = useState(null);
   const [currentView, setCurrentView] = useState('dashboard'); // dashboard, planner, financials, operations
   const [operationsView, setOperationsView] = useState('contracts'); // contracts, inspections, inventory
   const [financialView, setFinancialView] = useState('estimates'); // clients, estimates, invoices, items, bookkeeping
@@ -403,6 +407,9 @@ export default function SparkswerksBusinessSuite() {
     rooms: roomList, setRooms: setRoomList, health: systemHealth, equipment: equipmentLog, floors: floorData,
     estimates, invoices, inventory, setInventory,
     calc: calcTotals, toast: showToast, refresh: () => forceRefresh(n => n + 1),
+    invoiceWorksheet: (worksheet) => { setIncoming({ worksheet }); openFinancials('invoices'); },
+    openInvoice: (openInvoiceId) => { setIncoming({ openInvoiceId }); openFinancials('invoices'); },
+    docs: { list: documentsFor, add: requestUpload, open: viewDocument },
   };
   const openSuite = (view, tab) => window.__suite && window.__suite.open(view, tab);
   const openHomeFiles = () => window.__homeShare && window.__homeShare.open();
@@ -856,10 +863,14 @@ export default function SparkswerksBusinessSuite() {
                   entries={bookkeepingEntries} setEntries={setBookkeepingEntries}
                   company={company} setCompany={setCompany}
                   showToast={showToast}
+                  incoming={incoming} onIncomingDone={() => setIncoming(null)}
               />
           )}
           {currentView === 'operations' && renderOperations()}
       </div>
+
+      {/* Upload and viewer windows for client files; they can open over any screen. */}
+      <DocumentsHost clients={clients} showToast={showToast} />
 
       {/* PHONE NAVIGATION */}
       <nav className="no-print md:hidden shrink-0 grid grid-cols-4 bg-slate-900 border-t border-slate-800 z-30" aria-label="Main">

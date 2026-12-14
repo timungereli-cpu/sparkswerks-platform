@@ -48,8 +48,9 @@ export const StatusBadge = ({ status, children }) => (
   <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${BADGE[status] || 'bg-slate-100 text-slate-700'}`}>{children || status}</span>
 );
 
-export const Modal = ({ title, onClose, children, footer, wide = false }) => (
-  <div className="fixed inset-0 z-[60] bg-black/50 flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in" role="dialog" aria-modal="true" aria-label={title}>
+// `top` lifts the window above the Worksheets and Home Files overlays.
+export const Modal = ({ title, onClose, children, footer, wide = false, top = false }) => (
+  <div className={`fixed inset-0 ${top ? 'z-[90]' : 'z-[60]'} bg-black/50 flex items-end sm:items-center justify-center sm:p-4 animate-in fade-in`} role="dialog" aria-modal="true" aria-label={title}>
     <div className={`bg-white w-full ${wide ? 'sm:max-w-2xl' : 'sm:max-w-lg'} max-h-full flex flex-col rounded-t-xl sm:rounded-xl shadow-2xl`}>
       <div className="flex justify-between items-center gap-3 px-5 py-3 border-b border-slate-200 shrink-0">
         <h2 className="text-lg font-bold text-slate-800">{title}</h2>
@@ -61,9 +62,10 @@ export const Modal = ({ title, onClose, children, footer, wide = false }) => (
   </div>
 );
 
-export const ConfirmDialog = ({ title, message, confirmLabel = 'Delete', tone = 'danger', onConfirm, onCancel }) => (
+export const ConfirmDialog = ({ title, message, confirmLabel = 'Delete', tone = 'danger', onConfirm, onCancel, top = false }) => (
   <Modal
     title={title}
+    top={top}
     onClose={onCancel}
     footer={
       <>

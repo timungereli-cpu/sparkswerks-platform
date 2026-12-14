@@ -30,11 +30,12 @@ var SECTIONS=[
   {id:'panels',label:'Panels & disconnects',hint:'Panel ratings, breakers and circuit directories'},
   {id:'equipment',label:'Equipment',hint:'Equipment log with model and serial numbers'},
   {id:'history',label:'Service history',hint:'Filed worksheets: what was done and when'},
+  {id:'documents',label:'Permits & files',hint:'Permits, inspection reports, plans and photos filed for this home'},
   {id:'estimates',label:'Estimates',hint:'Estimates written for this client'},
   {id:'invoices',label:'Invoices',hint:'Invoices and balances for this client'}
 ];
 var ROLES=[
-  {id:'homeowner',label:'Homeowner',defaults:['plan','rooms','panels','equipment','history','estimates','invoices']},
+  {id:'homeowner',label:'Homeowner',defaults:['plan','rooms','panels','equipment','history','documents','estimates','invoices']},
   {id:'electrician',label:'Electrical contractor',defaults:['plan','rooms','panels','equipment']},
   {id:'trade',label:'Builder or other trade',defaults:['plan','rooms','panels','equipment']}
 ];
@@ -51,7 +52,9 @@ function secOf(id){return SECTIONS.filter(function(r){return r.id===id})[0]}
 var st={open:false,clientId:null,tab:'people',preview:null,form:null,confirm:null,editing:null,suggest:null,invite:null,err:''};
 function blankForm(role){var r=roleOf(role||'homeowner');return{email:'',name:'',role:r.id,permission:'view',trade:'Electrical',sections:r.defaults.slice()}}
 
-function clients(){return Array.isArray(app().clients)?app().clients:[]}
+function clients(){return(Array.isArray(app().clients)?app().clients:[]).filter(function(c){return c.kind!=='contractor'})}
+function files(c){var d=app().docs;return d&&typeof d.list==='function'?d.list(c.id):[]}
+function kb(n){n=Number(n)||0;return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB'}
 function client(id){return clients().filter(function(c){return String(c.id)===String(id)})[0]}
 function addr(c){
   if(!c)return'';
@@ -149,8 +152,20 @@ function renderHistory(c){
     return'<div class="hs-sub"><h4>'+esc(day(w.date))+' \u00b7 '+esc(w.type)+(w.workType?' \u00b7 '+esc(w.workType):'')+'</h4>'+(rows?'<ul class="hs-list">'+rows+'</ul>':'')+(w.notes?'<p class="hs-note">'+esc(w.notes)+'</p>':'')+'</div>';
   }).join('');
 }
+function renderFiles(c){
+  var list=files(c);
+  if(!list.length)return empty('No permits or files have been added for this home yet.');
+  return'<div class="hs-sub">'+list.map(function(d){
+    var facts=[d.category,d.reference?'No. '+d.reference:'',day(d.date),kb(d.size)].filter(Boolean);
+    return'<div class="hs-row"><div><div class="hs-strong">'+esc(d.title||d.fileName||'File')+'</div><div class="hs-dim">'+esc(facts.join(' \u00b7 '))+'</div>'+(d.note?'<div class="hs-dim">'+esc(d.note)+'</div>':'')+'</div><div class="hs-amt"><button class="hs-btn" data-act="doc-open" data-id="'+esc(d.id)+'">View</button></div></div>';
+  }).join('')+'</div>';
+}
+function vFiles(c){
+  return'<section class="hs-card"><div class="hs-sechead"><div><h3 class="hs-h3 hs-h3-flat">Permits &amp; files</h3><div class="hs-dim">Kept with this home\u2019s record on this device. Share them with the Permits &amp; files tick box under Sharing.</div></div><button class="hs-btn hs-btn-y" data-act="doc-add">Add permit or file</button></div>'+renderFiles(c)+'</section>';
+}
 function empty(t){return'<p class="hs-empty">'+t+'</p>'}
 function renderSection(id,c){
+  if(id==='documents')return renderFiles(c);
   if(id==='plan')return renderPlan();
   if(id==='rooms')return renderRooms();
   if(id==='panels')return renderPanels();
@@ -230,10 +245,10 @@ function vSuggestions(c){
 }
 function vHome(c){
   var nr=reqFor(c.id,true).length,ns=sugFor(c.id,true).length;
-  var tabs=[['people','Sharing',sharesFor(c.id).length],['requests','Requests',nr],['suggestions','Suggestions',ns]];
+  var tabs=[['people','Sharing',sharesFor(c.id).length],['files','Permits & files',files(c).length],['requests','Requests',nr],['suggestions','Suggestions',ns]];
   var html='<div class="hs-wrap"><div class="hs-homehead"><div class="hs-avatar">'+esc((c.name||'?').charAt(0).toUpperCase())+'</div><div class="hs-grow"><h2 class="hs-h2">'+esc(c.name)+'</h2><div class="hs-dim">'+esc(addr(c)||'No address on file')+'</div></div></div>'+
     '<div class="hs-tabs" role="tablist">'+tabs.map(function(t){return'<button role="tab" aria-selected="'+(st.tab===t[0])+'" class="hs-tab'+(st.tab===t[0]?' hs-tab-on':'')+'" data-act="tab" data-id="'+t[0]+'">'+t[1]+(t[2]?' <span class="hs-count">'+t[2]+'</span>':'')+'</button>'}).join('')+'</div>';
-  html+=st.tab==='requests'?vRequests(c):st.tab==='suggestions'?vSuggestions(c):vPeople(c);
+  html+=st.tab==='files'?vFiles(c):st.tab==='requests'?vRequests(c):st.tab==='suggestions'?vSuggestions(c):vPeople(c);
   return html+'</div>';
 }
 function vPreview(c,s){
@@ -285,6 +300,8 @@ function onClick(ev){
   var t=ev.target.closest('[data-act]');if(!t)return;
   var a=t.dataset.act,id=t.dataset.id,d=load(),c=st.clientId!=null?client(st.clientId):null;
   if(a==='close'){api.close();return}
+  if(a==='doc-add'){var da=app().docs;if(da&&da.add&&st.clientId!=null)da.add(st.clientId);return}
+  if(a==='doc-open'){var dv=app().docs;if(dv&&dv.open)dv.open(id);return}
   if(a==='home'){st.clientId=id;st.tab='people';st.form=blankForm();st.err='';st.confirm=st.editing=st.invite=null}
   else if(a==='back'){st.clientId=null}
   else if(a==='tab'){st.tab=id}
@@ -341,7 +358,8 @@ function onSubmit(ev){
 var lastFocus=null;
 var api={
   open:function(clientId){lastFocus=document.activeElement;st.open=true;st.preview=null;st.suggest=null;st.err='';st.clientId=clientId!=null&&client(clientId)?clientId:null;st.tab='people';st.form=blankForm();render();var b=document.querySelector('#hs-root [data-act="close"]');if(b)b.focus()},
-  close:function(){st.open=false;render();if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}}
+  close:function(){st.open=false;render();if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}},
+  refresh:function(){if(st.open)render()}
 };
 window.__homeShare=api;
 function boot(){

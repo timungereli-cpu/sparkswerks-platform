@@ -12,7 +12,11 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
 - `src/addons/`: worksheets, settings (company, inventory, rooms, editable
   lists, worksheet setup) and Home Files. Plain JavaScript overlays that talk
   to the app through `window.__ssw`.
-- `src/lib/finance.js`: totals, tax, discount, dates, statuses and numbering.
+- `src/files/`: the Files tab on a client, the upload window and the viewer.
+- `src/lib/documents.js`, `src/lib/fileStore.js`: file details and the files
+  themselves, kept in the browser (IndexedDB).
+- `src/lib/finance.js`: totals, tax, discount, dates, statuses, numbering and
+  who a document is billed to (client or contractor).
 - `src/lib/lists.js`: the editable option lists the menus read from.
 - `src/lib/storage.js`: saving to the browser.
 

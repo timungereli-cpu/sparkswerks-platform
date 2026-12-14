@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CreditCard, FileText, Plus, Search } from 'lucide-react';
-import { calcTotals, daysBetween, estimateStatus, formatDate, invoiceStatus, money, salesSummary, todayISO } from '../lib/finance.js';
+import { calcTotals, contractorOf, daysBetween, estimateStatus, formatDate, invoiceStatus, money, salesSummary, todayISO } from '../lib/finance.js';
 import { EmptyState, MoneyTile, StatusBadge, btn, inputCls } from './ui.jsx';
 
 const ESTIMATE_FILTERS = ['All', 'Pending', 'Accepted', 'Declined', 'Invoiced', 'Expired'];
@@ -20,14 +20,16 @@ export default function DocumentList({ kind, estimates, invoices, clients, filte
   const [query, setQuery] = useState('');
   const today = todayISO();
   const summary = salesSummary(estimates, invoices, today);
-  const clientName = (d) => clients.find((c) => String(c.id) === String(d.clientId))?.name || d.clientName || 'No client';
+  const clientOf = (d) => clients.find((c) => String(c.id) === String(d.clientId));
+  const clientName = (d) => clientOf(d)?.name || d.clientName || 'No client';
+  const viaName = (d) => { const c = clientOf(d); return c ? contractorOf(c, clients)?.name || '' : ''; };
 
   const rows = (isInvoice ? invoices : estimates)
-    .map((d) => ({ doc: d, status: isInvoice ? invoiceStatus(d, today) : estimateStatus(d, today), totals: calcTotals(d), client: clientName(d) }))
+    .map((d) => ({ doc: d, status: isInvoice ? invoiceStatus(d, today) : estimateStatus(d, today), totals: calcTotals(d), client: clientName(d), via: viaName(d) }))
     .filter((r) => filter === 'All' || r.status === filter || (filter === 'Unpaid' && ['Open', 'Partial', 'Overdue'].includes(r.status)))
     .filter((r) => {
       const q = query.trim().toLowerCase();
-      return !q || [r.doc.number, r.client, r.doc.title, r.doc.memo].some((s) => String(s || '').toLowerCase().includes(q));
+      return !q || [r.doc.number, r.client, r.via, r.doc.title, r.doc.memo].some((s) => String(s || '').toLowerCase().includes(q));
     })
     .sort((a, b) => (b.doc.date || '').localeCompare(a.doc.date || '') || String(b.doc.number).localeCompare(String(a.doc.number)));
 
@@ -72,7 +74,7 @@ export default function DocumentList({ kind, estimates, invoices, clients, filte
       <div className="flex flex-col sm:flex-row gap-2 mb-3">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input className={`${inputCls} pl-8`} placeholder={`Search by number, client or job`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Search ${isInvoice ? 'invoices' : 'estimates'}`} />
+          <input className={`${inputCls} pl-8`} placeholder="Search by number, client, contractor or job" value={query} onChange={(e) => setQuery(e.target.value)} aria-label={`Search ${isInvoice ? 'invoices' : 'estimates'}`} />
         </div>
         <select className={`${inputCls} sm:w-44`} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by status">
           {(isInvoice ? INVOICE_FILTERS : ESTIMATE_FILTERS).map((f) => <option key={f} value={f}>{f === 'All' ? 'All statuses' : f}</option>)}
@@ -89,7 +91,7 @@ export default function DocumentList({ kind, estimates, invoices, clients, filte
                 <div className="flex items-start justify-between gap-3">
                   <button type="button" className="min-w-0 text-left" onClick={() => onOpen(doc.id)}>
                     <div className="font-bold text-slate-800 truncate">{r.client}</div>
-                    <div className="text-xs text-slate-500 truncate"><span className="font-bold text-green-700">{doc.number}</span> · {formatDate(doc.date)}{doc.title ? ` · ${doc.title}` : ''}</div>
+                    <div className="text-xs text-slate-500 truncate"><span className="font-bold text-green-700">{doc.number}</span> · {formatDate(doc.date)}{r.via ? ` · via ${r.via}` : ''}{doc.title ? ` · ${doc.title}` : ''}</div>
                   </button>
                   <div className="text-right shrink-0">
                     <div className="font-bold text-slate-900">{money(isInvoice ? (status === 'Void' ? 0 : totals.balance) : totals.total)}</div>
@@ -148,6 +150,7 @@ export default function DocumentList({ kind, estimates, invoices, clients, filte
                     <td className="p-3 whitespace-nowrap"><button type="button" className="font-bold text-green-700 hover:underline" onClick={() => onOpen(doc.id)}>{doc.number}</button></td>
                     <td className="p-3 min-w-[140px]">
                       <div className="font-bold text-slate-800">{r.client}</div>
+                      {r.via && <div className="text-xs text-slate-500">via {r.via}</div>}
                       {doc.title && <div className="text-xs text-slate-500">{doc.title}</div>}
                     </td>
                     {isInvoice && (

@@ -125,12 +125,32 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
       see of a home's record. Preview only: nothing is emailed or shared yet.
 - [ ] Planner wire types and the symbol library are not editable yet. They
       carry colours and shapes, so they need their own editor.
-- [ ] Turn a filed worksheet into an invoice (labour plus materials).
+- [x] A filed worksheet turns into an invoice: labour as one line with the
+      work described, then wire by the foot, boxes, stock (with markup) and
+      other materials. The worksheet shows its invoice number and opens it.
 - [ ] Per-person crew times, photos and receipts on worksheets, as Housefilez
       has. Photos need the server from Part 2.
 - [ ] Worksheets, Settings and Home Files are plain JavaScript in
       `src/addons/`, written first on the preview page. Rebuild them as React
       screens so the whole app is one codebase style.
+
+### Contractors and client files (done)
+
+- [x] **Contractors** (builders and GCs) are their own records. Customers are
+      filed under a contractor, the client list groups them, and the
+      contractor's balance and transactions include their customers.
+- [x] **Bill the contractor.** Estimates and invoices for a filed customer
+      are addressed to the contractor, with the customer as the job site. It
+      can be switched off per customer to bill them directly.
+- [x] **Permits and files** on every client and contractor record: PDFs and
+      images with a type, permit number, date and note. They also show in the
+      home record under Home Files and can be included when sharing it.
+- [ ] Files are kept in the browser on one device (IndexedDB). They do not
+      sync or back up until the app has a server.
+- [ ] View PDFs inside the app everywhere. Today a PDF opens in the page on a
+      normal website; inside the Claude preview it can only be downloaded.
+- [ ] Contractor statements: one printable summary of everything open across
+      a contractor's customers.
 
 ### F. Clients and general
 

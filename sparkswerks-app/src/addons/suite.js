@@ -120,6 +120,7 @@ var listDefaults={},LISTS=[
  ['clientTypes','Client types','Residential, Commercial and so on','Sales & clients'],
  ['leadSources','How clients found you','Offered on the client form','Sales & clients'],
  ['noteTypes','Client note types','Offered when you log a note on a client','Sales & clients'],
+ ['documentTypes','File types','Kinds of file on a client record: permit, inspection report, plans','Sales & clients'],
  ['switchModels','Switch & dimmer models','Offered when you add a control to a room','Room-by-room audit'],
  ['colors','Device colors','Colors for receptacles, switches and controls','Room-by-room audit'],
  ['fixtureTypes','Fixture types','Offered when you add a fixture to a room','Room-by-room audit'],
@@ -167,6 +168,20 @@ function matName(m){
   return[m.name,m.subType,m.subType2].filter(Boolean).join(' · ')||'Material';
 }
 function itemName(i){return[i.item,i.subType,i.subType2].filter(Boolean).join(' · ')||'Item'}
+/* What a filed worksheet bills: labour as one line, then each material. */
+function invoiceDraft(w){
+  var t=tpl(w.templateId),l=laborOf(w),crew=Math.max(1,Math.round(num(w.crew))||1),lines=[];
+  var work=(w.items||[]).map(function(i){return(i.action?i.action+' ':'')+(num(i.qty)||1)+' \u00d7 '+itemName(i)+(i.location?' ('+i.location+')':'')}).join('; ');
+  if(l.manHours>0)lines.push({name:'Labor',description:[day(w.date),crew>1?crew+' techs \u00d7 '+l.hours.toFixed(2)+' hrs':'',work].filter(Boolean).join(' \u00b7 '),qty:Math.round(l.manHours*100)/100,rate:num(w.rate),taxable:false});
+  else if(work)lines.push({name:'Work performed',description:[day(w.date),work].filter(Boolean).join(' \u00b7 '),qty:1,rate:0,taxable:false});
+  (w.materials||[]).forEach(function(m){
+    if(m.kind==='wire'){if(num(m.feet)>0)lines.push({name:matName(m)+' wire',description:'Per foot',qty:num(m.feet),rate:num(m.perFoot),taxable:true});return}
+    var rate=num(m.price)*(m.kind==='stock'?1+num(m.markup)/100:1);
+    if(!num(m.qty)&&!rate&&matName(m)==='Material')return;
+    lines.push({name:matName(m),description:'',qty:num(m.qty)||1,rate:Math.round(rate*100)/100,taxable:true});
+  });
+  return{worksheetId:w.id,clientId:w.clientId,clientName:w.clientName,title:t.name+' worksheet'+(w.po?' \u00b7 PO '+w.po:''),memo:'From '+t.name+' worksheet, '+day(w.date)+(w.tech?', tech '+w.tech:''),lines:lines};
+}
 function newWs(tid){
   var t=tpl(tid),c=app().activeClient;
   return{id:uid('ws'),templateId:t.id,po:'',date:today(),start:'',finish:'',noLunch:false,crew:'1',tech:'',clientId:c?c.id:'',clientName:c?c.name:'',workType:t.workTypes[0]||'',items:[],materials:[],statuses:[],notes:'',rate:settings.laborRate||'',status:'draft',createdAt:new Date().toISOString()};
@@ -206,7 +221,7 @@ function vList(){
   if(!list.length)return h+empty(worksheets.length?'No worksheets of this type yet.':'No worksheets yet. Start one for today’s job with New worksheet.')+'</div>';
   list.forEach(function(w){
     var t=totals(w);
-    h+='<button class="hs-card hs-home" data-act="open-ws" data-id="'+w.id+'"><div class="hs-grow"><div class="hs-strong">'+esc(w.clientName||'No client')+(w.po?' <span class="hs-dim">PO '+esc(w.po)+'</span>':'')+'</div><div class="hs-dim">'+esc(day(w.date))+' · '+esc(tpl(w.templateId).name)+(w.workType?' · '+esc(w.workType):'')+'</div><div class="hs-chips"><span class="hs-chip '+(w.status==='filed'?'hs-chip-on':'hs-chip-warn')+'">'+(w.status==='filed'?'Filed':'Draft')+'</span><span class="hs-chip">'+w.items.length+' item'+(w.items.length===1?'':'s')+'</span></div></div><div class="hs-amt hs-strong">'+money(t.total)+'</div></button>';
+    h+='<button class="hs-card hs-home" data-act="open-ws" data-id="'+w.id+'"><div class="hs-grow"><div class="hs-strong">'+esc(w.clientName||'No client')+(w.po?' <span class="hs-dim">PO '+esc(w.po)+'</span>':'')+'</div><div class="hs-dim">'+esc(day(w.date))+' · '+esc(tpl(w.templateId).name)+(w.workType?' · '+esc(w.workType):'')+'</div><div class="hs-chips"><span class="hs-chip '+(w.status==='filed'?'hs-chip-on':'hs-chip-warn')+'">'+(w.status==='filed'?'Filed':'Draft')+'</span><span class="hs-chip">'+w.items.length+' item'+(w.items.length===1?'':'s')+'</span>'+(w.invoiceId?'<span class="hs-chip hs-chip-on">Invoiced '+esc(w.invoiceNumber||'')+'</span>':'')+'</div></div><div class="hs-amt hs-strong">'+money(t.total)+'</div></button>';
   });
   return h+'</div>';
 }
@@ -214,7 +229,8 @@ function vList(){
 /* ---------- worksheets: editor ---------- */
 function vEdit(w){
   var t=tpl(w.templateId),dis=w.status==='filed',d={dis:dis};
-  var clients=(app().clients||[]).map(function(c){return[String(c.id),c.name]});
+  var all=app().clients||[];
+  var clients=all.map(function(c){var g=c.contractorId!==''&&c.contractorId!=null?all.filter(function(x){return x.kind==='contractor'&&String(x.id)===String(c.contractorId)})[0]:null;return[String(c.id),c.name+(c.kind==='contractor'?' (contractor)':g?' \u2014 '+g.name:'')]});
   var rooms=(app().rooms||[]).map(function(r){return r.name}).filter(Boolean);
   var h='<div class="hs-wrap"><div class="sx-bar"><div><h2 class="hs-h2">'+esc(t.name)+' worksheet</h2><div class="hs-dim">'+(dis?'Filed '+esc(day(w.filedAt))+'. Reopen to change it.':'Draft · saves as you type')+'</div></div><span class="hs-chip '+(dis?'hs-chip-on':'hs-chip-warn')+'">'+(dis?'Filed':'Draft')+'</span></div>';
   h+='<datalist id="sx_rooms">'+rooms.map(function(r){return'<option value="'+esc(r)+'">'}).join('')+'</datalist>';
@@ -273,7 +289,7 @@ function vEdit(w){
   h+='<section class="hs-card"><h3 class="hs-h3 sx-h3">Job status</h3><div class="hs-secs">'+t.statuses.map(function(s2){return'<label class="hs-check"><input type="checkbox" data-bind="wss" value="'+esc(s2)+'"'+(w.statuses.indexOf(s2)>=0?' checked':'')+(dis?' disabled':'')+'><span><b>'+esc(s2)+'</b></span></label>'}).join('')+'</div>'+
     '<div class="sx-f sx-top"><label class="hs-label" for="sx_ws_notes">Notes</label><textarea id="sx_ws_notes" class="hs-input hs-ta" rows="4" data-bind="ws.notes"'+(dis?' disabled':'')+'>'+esc(w.notes)+'</textarea></div></section>';
   h+='<section class="hs-card sx-totals" id="sx_totals">'+totalsHtml(w)+'</section>';
-  h+='<div class="hs-actions sx-foot">'+(dis?'<button class="hs-btn hs-btn-dark" data-act="reopen">Reopen</button>':'<button class="hs-btn hs-btn-y sx-big" data-act="file">File worksheet</button>')+
+  h+='<div class="hs-actions sx-foot">'+(dis?(w.invoiceId?'<button class="hs-btn hs-btn-y sx-big" data-act="open-invoice">Open invoice '+esc(w.invoiceNumber||'')+'</button>':'<button class="hs-btn hs-btn-y sx-big" data-act="invoice">Create invoice</button>')+'<button class="hs-btn hs-btn-dark" data-act="reopen">Reopen</button>':'<button class="hs-btn hs-btn-y sx-big" data-act="file">File worksheet</button>')+
     (st.confirm==='ws'?'<button class="hs-btn hs-btn-red" data-act="del-ws">Confirm delete</button><button class="hs-btn" data-act="cancel">Keep</button>':'<button class="hs-btn hs-btn-ghost-red" data-act="ask" data-id="ws">Delete</button>')+'</div></div>';
   return h;
 }
@@ -445,6 +461,8 @@ function onClick(ev){
   else if(a==='add-mat'&&w){var t2=tpl(w.templateId);w.materials.push(id==='box'?{kind:'box',size:t2.boxSizes[0]||'',qty:'1',price:''}:id==='wire'?{kind:'wire',size:t2.wireSizes[0]||'',type:t2.wireTypes[0]||'',feet:'',perFoot:''}:id==='stock'?{kind:'stock',name:'',subType:'',subType2:'',qty:'1',price:'',markup:''}:{kind:'other',name:'',qty:'1',price:''});saveWs()}
   else if(a==='del-mat'&&w){w.materials.splice(+id,1);saveWs()}
   else if(a==='file'&&w){w.status='filed';w.filedAt=new Date().toISOString();var hit=applyInventory(w,-1);saveWs();toast(hit?'Worksheet filed, inventory updated':'Worksheet filed')}
+  else if(a==='invoice'&&w){var ap=app();if(typeof ap.invoiceWorksheet==='function'){var draft=invoiceDraft(w);api.close();ap.invoiceWorksheet(draft);return}toast('Invoicing is not available here')}
+  else if(a==='open-invoice'&&w){var ap2=app();if(typeof ap2.openInvoice==='function'){var iid=w.invoiceId;api.close();ap2.openInvoice(iid);return}}
   else if(a==='reopen'&&w){w.status='draft';var hit2=applyInventory(w,1);saveWs();toast(hit2?'Worksheet reopened, inventory restored':'Worksheet reopened')}
   else if(a==='ask'){st.confirm=id}
   else if(a==='cancel'){st.confirm=null}
@@ -478,6 +496,8 @@ var lastFocus=null;
 var api={
   open:function(view,tab){lastFocus=document.activeElement;st.open=true;st.view=view==='settings'?'settings':'worksheets';if(tab)st.tab=tab;st.wsId=null;st.picking=false;st.confirm=null;st.co=null;render();var b=document.querySelector('#sx-root [data-act="close"]');if(b)b.focus()},
   close:function(){st.open=false;render();if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}},
+  markInvoiced:function(wsId,invoiceId,number){var w=worksheets.filter(function(x){return x.id===wsId})[0];if(!w)return;w.invoiceId=invoiceId;w.invoiceNumber=number||'';saveWs();if(st.open)render()},
+  clearInvoice:function(invoiceId){var hit=false;worksheets.forEach(function(w){if(w.invoiceId===invoiceId){delete w.invoiceId;delete w.invoiceNumber;hit=true}});if(hit){saveWs();if(st.open)render()}},
   history:function(c){return worksheets.filter(function(w){return w.status==='filed'&&(String(w.clientId)===String(c.id)||(!w.clientId&&w.clientName===c.name))}).sort(function(a,b){return(b.date||'').localeCompare(a.date||'')}).map(function(w){return{date:w.date,type:tpl(w.templateId).name,workType:w.workType,tech:w.tech,notes:w.notes,items:w.items.map(function(i){return{qty:i.qty,name:itemName(i),action:i.action,location:i.location}})}})}
 };
 window.__suite=api;

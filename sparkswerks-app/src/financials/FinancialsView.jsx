@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CreditCard, FileText, PieChart, Settings, Tag, Users } from 'lucide-react';
 import {
-  addDays, billToText, calcTotals, dueDateFor, nextNumber, num, serviceAddressText, todayISO, uid,
+  addDays, billingFor, calcTotals, dueDateFor, nextNumber, num, todayISO, uid,
 } from '../lib/finance.js';
 import BookkeepingView from './BookkeepingView.jsx';
 import ClientsView from './ClientsView.jsx';
@@ -27,7 +27,7 @@ const upsert = (list, doc) => (list.some((x) => x.id === doc.id) ? list.map((x) 
 // preview and payment windows that open over them.
 export default function FinancialsView({
   view, setView, clients, setClients, items, setItems, estimates, setEstimates, invoices, setInvoices,
-  entries, setEntries, company, setCompany, showToast,
+  entries, setEntries, company, setCompany, showToast, incoming, onIncomingDone,
 }) {
   const [editor, setEditor] = useState(null); // { kind, doc, isNew, startDirty }
   const [preview, setPreview] = useState(null); // { kind, doc }
@@ -43,25 +43,26 @@ export default function FinancialsView({
   // ----- creating documents -----
   const blankDoc = (kind, client) => {
     const today = todayISO();
+    const bill = billingFor(client, clients);
     const base = {
       id: uid(kind === 'invoice' ? 'inv' : 'est'),
       number: nextNumber(listOf(kind), kind === 'invoice' ? 'INV' : 'EST'),
       clientId: client?.id ?? '',
       clientName: client?.name || '',
-      email: client?.email || '',
-      billTo: client ? billToText(client) : '',
-      jobAddress: client ? serviceAddressText(client) : '',
+      email: bill.email,
+      billTo: bill.billTo,
+      jobAddress: bill.jobAddress,
       title: '',
       date: today,
       lines: [],
       discountType: 'percent',
       discountValue: 0,
-      taxRate: client?.taxExempt ? 0 : num(company.taxRate),
+      taxRate: bill.taxExempt ? 0 : num(company.taxRate),
       memo: '',
       sentAt: '',
     };
     if (kind === 'estimate') return { ...base, expires: addDays(today, num(company.estimateValidDays) || 30), status: 'Pending', message: company.estimateMessage || '' };
-    const terms = client?.terms || company.defaultTerms || 'net30';
+    const terms = bill.terms || company.defaultTerms || 'net30';
     return { ...base, terms, dueDate: dueDateFor(today, terms) || addDays(today, 30), status: 'Open', payments: [], estimateId: '', message: company.invoiceMessage || '' };
   };
 
@@ -70,6 +71,31 @@ export default function FinancialsView({
     const doc = listOf(kind).find((d) => d.id === id);
     if (doc) setEditor({ kind, isNew: false, startDirty: false, doc });
   };
+
+  // Something outside this screen asked for an invoice: a filed worksheet to
+  // bill, or an existing invoice to open.
+  useEffect(() => {
+    if (!incoming) return;
+    if (incoming.openInvoiceId) {
+      openDoc('invoice', incoming.openInvoiceId);
+    } else if (incoming.worksheet) {
+      const ws = incoming.worksheet;
+      const inv = blankDoc('invoice', clientById(ws.clientId));
+      setEditor({
+        kind: 'invoice', isNew: true, startDirty: true,
+        doc: {
+          ...inv,
+          clientName: inv.clientName || ws.clientName || '',
+          title: ws.title || '',
+          memo: ws.memo || '',
+          worksheetId: ws.worksheetId,
+          lines: (ws.lines || []).map((l) => ({ id: uid('ln'), itemId: '', name: l.name, description: l.description || '', qty: l.qty, rate: l.rate, taxable: !!l.taxable })),
+        },
+      });
+    }
+    onIncomingDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming]);
 
   const convertToInvoice = (est) => {
     const inv = blankDoc('invoice', clientById(est.clientId));
@@ -101,6 +127,8 @@ export default function FinancialsView({
       // Payments are recorded separately, so an edit never overwrites them.
       setInvoices((list) => upsert(list, { ...doc, payments: list.find((x) => x.id === doc.id)?.payments ?? [] }));
       if (doc.estimateId) setEstimates((list) => list.map((e) => (e.id === doc.estimateId ? { ...e, status: 'Invoiced', invoiceId: doc.id } : e)));
+      // Tell the worksheet it has been billed, so it shows the invoice number.
+      if (doc.worksheetId && window.__suite && window.__suite.markInvoiced) window.__suite.markInvoiced(doc.worksheetId, doc.id, doc.number);
     }
     showToast(`${kind === 'invoice' ? 'Invoice' : 'Estimate'} ${doc.number} saved`);
   };
@@ -148,6 +176,7 @@ export default function FinancialsView({
           confirmLabel: 'Delete',
           run: () => {
             (kind === 'invoice' ? setInvoices : setEstimates)((list) => list.filter((d) => d.id !== id));
+            if (kind === 'invoice' && doc.worksheetId && window.__suite && window.__suite.clearInvoice) window.__suite.clearInvoice(doc.id);
             // An estimate whose invoice is deleted is open again.
             if (kind === 'invoice' && doc.estimateId) setEstimates((list) => list.map((e) => (e.id === doc.estimateId && e.status === 'Invoiced' ? { ...e, status: 'Accepted', invoiceId: undefined } : e)));
           },

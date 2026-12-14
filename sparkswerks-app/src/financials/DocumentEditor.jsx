@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { CreditCard, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import {
-  ITEM_TYPES, getTerms, billToText, calcTotals, dueDateFor, estimateStatus, formatDate, invoiceStatus,
-  lineAmount, money, num, serviceAddressText, uid,
+  ITEM_TYPES, getTerms, billingFor, calcTotals, contractorOf, dueDateFor, estimateStatus, formatDate, invoiceStatus,
+  isContractor, lineAmount, money, num, uid,
 } from '../lib/finance.js';
 import ClientForm from './ClientForm.jsx';
 import ItemForm from './ItemForm.jsx';
@@ -38,19 +38,24 @@ export default function DocumentEditor({
   const locked = draft.status === 'Void';
 
   // ----- client -----
-  const applyClient = (c) => {
+  // `all` lets a client that was only just created be found before the list updates.
+  const applyClient = (c, all = clients) => {
     if (!c) return set({ clientId: '' });
-    const terms = isInvoice ? c.terms || draft.terms : undefined;
+    const bill = billingFor(c, all);
+    const terms = isInvoice ? bill.terms || draft.terms : undefined;
     set({
       clientId: c.id,
       clientName: c.name,
-      email: c.email,
-      billTo: billToText(c),
-      jobAddress: serviceAddressText(c),
-      taxRate: c.taxExempt ? 0 : num(company.taxRate),
+      email: bill.email,
+      billTo: bill.billTo,
+      jobAddress: bill.jobAddress,
+      taxRate: bill.taxExempt ? 0 : num(company.taxRate),
       ...(isInvoice ? { terms, dueDate: dueDateFor(draft.date, terms) || draft.dueDate } : {}),
     });
   };
+  const chosen = clients.find((c) => String(c.id) === String(draft.clientId));
+  const chosenGc = chosen ? contractorOf(chosen, clients) : undefined;
+  const clientLabel = (c) => { const g = contractorOf(c, clients); return `${c.name}${isContractor(c) ? ' (contractor)' : g ? ` — ${g.name}` : ''}${c.status === 'Inactive' ? ' (inactive)' : ''}`; };
   const onClientSelect = (value) => {
     if (value === '__new__') return setShowClientForm(true);
     applyClient(clients.find((c) => String(c.id) === value));
@@ -143,9 +148,10 @@ export default function DocumentEditor({
               <Field label="Client">
                 <select className={inputCls} value={String(draft.clientId ?? '')} onChange={(e) => onClientSelect(e.target.value)}>
                   <option value="">Choose a client…</option>
-                  {[...clients].sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={String(c.id)}>{c.name}{c.status === 'Inactive' ? ' (inactive)' : ''}</option>)}
+                  {[...clients].sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={String(c.id)}>{clientLabel(c)}</option>)}
                   <option value="__new__">+ Add new client</option>
                 </select>
+                {chosenGc && <span className="block text-xs text-slate-500 mt-1" data-testid="via-contractor">Filed under {chosenGc.name}. {chosen.billContractor !== false ? `Billed to ${chosenGc.name}; ${chosen.name} is the job site.` : 'Billed directly to this customer.'}</span>}
               </Field>
               <Field label="Client email">
                 <input className={inputCls} type="email" value={draft.email || ''} onChange={(e) => set({ email: e.target.value })} placeholder="Optional" />
@@ -360,8 +366,9 @@ export default function DocumentEditor({
       {showClientForm && (
         <ClientForm
           defaultTerms={company.defaultTerms}
+          contractors={clients.filter(isContractor)}
           onClose={() => setShowClientForm(false)}
-          onSave={(client) => { onCreateClient(client); applyClient(client); setShowClientForm(false); }}
+          onSave={(client) => { onCreateClient(client); applyClient(client, [...clients, client]); setShowClientForm(false); }}
         />
       )}
       {confirmClose && (

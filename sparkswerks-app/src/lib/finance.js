@@ -151,13 +151,43 @@ export const addressLines = (a) => {
   const cityLine = [a.city, [a.state, a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return [a.street, cityLine].filter(Boolean);
 };
+export const isContractor = (c) => c?.kind === 'contractor';
+export const contractorOf = (client, clients) =>
+  client && client.contractorId !== '' && client.contractorId != null && !isContractor(client)
+    ? clients.find((c) => isContractor(c) && String(c.id) === String(client.contractorId))
+    : undefined;
+export const customersOf = (contractorId, clients) => clients.filter((c) => !isContractor(c) && String(c.contractorId) === String(contractorId));
+
 export const billToText = (c) => [c.name, c.company && c.company !== c.name ? c.company : '', ...addressLines(c.billing)].filter(Boolean).join('\n');
 export const serviceAddressText = (c) => addressLines(c.serviceSame ? c.billing : c.service).join('\n');
+
+// Who an estimate or invoice for this client is addressed to. A customer filed
+// under a contractor is billed to the contractor (unless switched off), and the
+// customer's own name and address become the job site.
+export const billingFor = (client, clients = []) => {
+  if (!client) return { payer: undefined, viaContractor: false, email: '', billTo: '', jobAddress: '', terms: '', taxExempt: false };
+  const gc = client.billContractor !== false ? contractorOf(client, clients) : undefined;
+  const payer = gc || client;
+  const site = serviceAddressText(client);
+  return {
+    payer,
+    viaContractor: !!gc,
+    email: payer.email || '',
+    billTo: billToText(payer),
+    jobAddress: gc ? [client.name, site].filter(Boolean).join('\n') : site,
+    terms: payer.terms || '',
+    taxExempt: !!payer.taxExempt,
+  };
+};
 
 // ---------- bringing older saved data up to date ----------
 
 export const normalizeClient = (c) => ({
   id: c.id ?? uid('cl'),
+  // 'contractor' is a builder or GC you work for; their customers are filed under them.
+  kind: c.kind === 'contractor' ? 'contractor' : 'client',
+  contractorId: c.kind === 'contractor' ? '' : c.contractorId ?? '',
+  billContractor: c.billContractor ?? true,
   name: c.name || 'Unnamed client',
   company: c.company || '',
   contact: c.contact || '',
@@ -310,8 +340,10 @@ export const salesSummary = (estimates, invoices, today = todayISO()) => {
   return out;
 };
 
-export const clientSummary = (clientId, estimates, invoices, today = todayISO()) => {
-  const mine = (d) => String(d.clientId) === String(clientId);
+// Pass one id, or several to roll a contractor's customers into one figure.
+export const clientSummary = (clientIds, estimates, invoices, today = todayISO()) => {
+  const ids = [].concat(clientIds).map(String);
+  const mine = (d) => ids.includes(String(d.clientId));
   const est = estimates.filter(mine);
   const inv = invoices.filter(mine);
   const s = salesSummary(est, inv, today);
