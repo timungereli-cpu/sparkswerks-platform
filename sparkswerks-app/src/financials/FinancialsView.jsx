@@ -27,7 +27,7 @@ const upsert = (list, doc) => (list.some((x) => x.id === doc.id) ? list.map((x) 
 // preview and payment windows that open over them.
 export default function FinancialsView({
   view, setView, clients, setClients, items, setItems, estimates, setEstimates, invoices, setInvoices,
-  entries, setEntries, company, setCompany, showToast, incoming, onIncomingDone,
+  entries, setEntries, company, setCompany, showToast, incoming, onIncomingDone, onOpenInspection, hasInspection,
 }) {
   const [editor, setEditor] = useState(null); // { kind, doc, isNew, startDirty }
   const [preview, setPreview] = useState(null); // { kind, doc }
@@ -208,6 +208,7 @@ export default function FinancialsView({
             clients={clients} setClients={setClients} estimates={estimates} invoices={invoices} company={company}
             selectedId={selectedClientId} setSelectedId={setSelectedClientId}
             onNewDoc={openNew} onOpenDoc={openDoc} onReceivePayment={setPayingId} showToast={showToast}
+            onOpenInspection={onOpenInspection} hasInspection={hasInspection}
           />
         )}
         {view === 'estimates' && (

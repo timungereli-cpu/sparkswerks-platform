@@ -99,8 +99,10 @@ function renderPlan(){
   return html||empty('No floor plan has been drawn yet.');
 }
 var DEV={receptacles:'Receptacles',switch1p:'Single-pole switches',switch3w:'3-way switches',switch4w:'4-way switches',smoke:'Smoke alarms',co:'CO alarms'};
-function renderRooms(){
-  var rooms=Array.isArray(app().rooms)?app().rooms:[],html='';
+/* Each home shows its own inspection, not whichever one happens to be open. */
+function insp(c){var f=app().inspectionFor,i=typeof f==='function'&&c?f(c.id):null;return i||{rooms:[],health:{},equipment:[]}}
+function renderRooms(c){
+  var rooms=insp(c).rooms||[],html='';
   rooms.forEach(function(r){
     var rows=[];
     Object.keys(r.deviceCounts||{}).forEach(function(k){var d=r.deviceCounts[k]||{};if(Number(d.count)>0)rows.push('<li><b>'+Number(d.count)+'</b> '+esc(DEV[k]||k)+(d.color?' <span class="hs-dim">'+esc(d.color)+'</span>':'')+'</li>')});
@@ -113,8 +115,8 @@ function renderRooms(){
   return html||empty('No room records have been entered yet.');
 }
 var GROUPS=[['disconnects','Service disconnects'],['mainPanels','Main panels'],['subPanels','Sub panels'],['disconnects60','Equipment disconnects'],['acPanels','A/C panels'],['poolPanels','Pool panels']];
-function renderPanels(){
-  var h=app().health||{},html='';
+function renderPanels(c){
+  var h=insp(c).health||{},html='';
   GROUPS.forEach(function(g){
     var list=Array.isArray(h[g[0]])?h[g[0]]:[];
     if(!list.length)return;
@@ -128,8 +130,8 @@ function renderPanels(){
   });
   return html||empty('No panels or disconnects have been recorded yet.');
 }
-function renderEquipment(){
-  var list=(Array.isArray(app().equipment)?app().equipment:[]).filter(function(e){return e&&(e.name||e.model||e.serial)});
+function renderEquipment(c){
+  var list=(insp(c).equipment||[]).filter(function(e){return e&&(e.name||e.model||e.serial)});
   if(!list.length)return empty('No equipment has been logged yet.');
   return'<div class="hs-sub">'+list.map(function(e){
     var facts=[e.type,e.volts,e.amps?e.amps+'A':'',e.watts?e.watts+'W':'',e.model?'Model '+e.model:'',e.serial?'S/N '+e.serial:''].filter(Boolean);
@@ -167,9 +169,9 @@ function empty(t){return'<p class="hs-empty">'+t+'</p>'}
 function renderSection(id,c){
   if(id==='documents')return renderFiles(c);
   if(id==='plan')return renderPlan();
-  if(id==='rooms')return renderRooms();
-  if(id==='panels')return renderPanels();
-  if(id==='equipment')return renderEquipment();
+  if(id==='rooms')return renderRooms(c);
+  if(id==='panels')return renderPanels(c);
+  if(id==='equipment')return renderEquipment(c);
   if(id==='history')return renderHistory(c);
   return renderDocs(id,c);
 }

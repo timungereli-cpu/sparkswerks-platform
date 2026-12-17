@@ -119,7 +119,20 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
 - [ ] Fixtures keep lumens with no box to enter it; the bulb order shows
       "?/?W/?" for blanks (lines 416, 950).
 - [x] Inventory can be added, edited and removed in Settings > Inventory.
-- [ ] The audit is not tied to a client or address.
+- [x] **Inspections belong to a customer.** Each customer has their own
+      inspection, showing the contractor they are filed under and the job
+      address, with the date, inspector and a summary. An inspection recorded
+      before this is kept as "not assigned" and can be given to a customer.
+- [x] **Printable inspection report** naming the customer, contractor and
+      property, then panels and disconnects with torque checks, each recorded
+      room, equipment and lamps.
+- [x] The home record in Home Files now shows that home's own rooms, panels
+      and equipment instead of one shared set.
+- [x] The room list a new inspection starts with is editable in Settings >
+      Lists.
+- [ ] One inspection per customer. There is no history of dated inspections
+      yet, so a repeat visit edits the same record.
+- [ ] The floor plan is still one shared drawing, not one per customer.
 
 ### Worksheets and editable menus (done)
 

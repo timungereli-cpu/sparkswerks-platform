@@ -16,6 +16,9 @@ import { appList } from './lib/lists.js';
 import { DEFAULT_COMPANY, calcTotals, money, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
 import DocumentsHost from './files/DocumentsHost.jsx';
+import InspectionBar from './inspections/InspectionBar.jsx';
+import InspectionReport from './inspections/InspectionReport.jsx';
+import { blankInspection, initialInspections, normalizeInspections } from './inspections/inspections.js';
 import SymbolEditor from './planner/SymbolEditor.jsx';
 import SymbolLibrary from './planner/SymbolLibrary.jsx';
 import { DEFAULT_SYMBOLS, SymbolGlyph, deviceFromSymbol, hitRadius, normalizeFloorData, normalizeSymbols } from './planner/symbols.jsx';
@@ -76,19 +79,6 @@ const FLOORS = [
   { id: 'attic', label: 'Attic' },
 ];
 
-const LUXURY_ROOMS = [
-  "Foyer / Entry", "Living Room", "Great Room", "Kitchen", "Breakfast Nook", "Scullery / Pantry", 
-  "Dining Room", "Mud Room", "Study / Office", 
-  "Master Suite", "Master Bath", "His Closet Master", "Her Closet Master",
-  "Main Level Bed 1", "Main Level Bath 1", "Main Level Bed 2", "Main Level Bath 2", "Main Level Bed 3", "Main Level Bath 3",
-  "2nd Floor Bed 1", "2nd Floor Bath 1", "2nd Floor Bed 2", "2nd Floor Bath 2", "2nd Floor Bed 3", "2nd Floor Bath 3",
-  "Basement Bed 1", "Basement Bath 1", "Basement Bed 2", "Basement Bath 2", "Basement Bed 3", "Basement Bath 3",
-  "Theater / Media", "Wine Cellar", "Gym / Wellness", "Mechanical Room", "Exterior / Landscape",
-  "Garage", "Garage Closet 1", "Garage Closet 2", "Garage Closet 3", "Garage Work Bench",
-  "Guest House Garage", "Guest House Living", "Guest House Kitchen", "Guest House Dining", 
-  "Guest House Bed 1", "Guest House Bath 1", "Guest House Bed 2", "Guest House Bath 2"
-];
-
 const DEVICE_COLORS = appList('colors', ["White", "Lt Almond", "Ivory", "Brown", "Black"]);
 const LUTRON_TYPES = appList('switchModels', ["Lutron 153p", "Lutron 253p", "Lutron Maestro Rotary", "Caseta Non-Dim", "Caseta Dimmable", "Pico Non-Dim", "Pico Dimmable"]);
 const CIRCUIT_SIZES = appList('circuitSizes', ["8", "12", "16", "20", "24", "30", "32", "40", "42", "44", "60"]);
@@ -106,6 +96,8 @@ const PANEL_MANUFACTURERS = appList('panelBrands', [
   "General Electric", "ABB", "Challenger BR", "Bryant BR", "Murray BR", 
   "Square D QOB", "General Electric THQB", "Eaton BAB/GHB", "Siemens B type", "Square D I-Line"
 ]);
+const NO_ITEMS = [];
+const NO_HEALTH = { disconnects: [], mainPanels: [], subPanels: [], disconnects60: [], acPanels: [], poolPanels: [] };
 const FIXTURE_TYPES = appList('fixtureTypes', ['3" Recess', '4" Recess', '6" Recess', 'Eyeball', 'Specialty', 'Lamp']);
 const BREAKER_TYPES = appList('breakerTypes', ['STD', 'AFCI', 'GFCI', 'COMBO']);
 const DISCONNECT_AMPS = appList('disconnectAmps', ['100', '200', '400', '600']);
@@ -223,16 +215,45 @@ export default function SparkswerksBusinessSuite() {
 
   // Operations - Inspection/Audit State
   const [maintenanceTab, setMaintenanceTab] = useState('rooms');
-  const [roomList, setRoomList] = usePersistentState('roomList', () => LUXURY_ROOMS.map((name, i) => ({
-      id: `def-${i}`, name, fixtures: [], controls: [], isNoteOpen: false, notes: "",
-      deviceCounts: { receptacles: {count:0, color:'White'}, switch1p: {count:0, color:'White'}, switch3w: {count:0, color:'White'}, switch4w: {count:0, color:'White'}, smoke: {count:0}, co: {count:0} }
-  })));
-  const [expandedRoomIds, setExpandedRoomIds] = useState({});
-  const [systemHealth, setSystemHealth] = usePersistentState('systemHealth', {
-    disconnects: [], mainPanels: [], subPanels: [], disconnects60: [], acPanels: [], poolPanels: []
+  // One inspection per customer, keyed by the customer's id (see src/inspections/inspections.js).
+  const [inspections, setInspections] = usePersistentState('inspections', initialInspections, normalizeInspections);
+  const [inspectionKey, setInspectionKey] = usePersistentState('inspectionKey', null);
+  const [showInspectionReport, setShowInspectionReport] = useState(false);
+  const activeInspectionKey = inspectionKey != null && inspections[String(inspectionKey)] ? String(inspectionKey) : null;
+  const inspection = activeInspectionKey ? inspections[activeInspectionKey] : null;
+  const inspectionClient = activeInspectionKey ? clients.find(c => String(c.id) === activeInspectionKey) : undefined;
+  // The rest of this screen was written against three separate lists. These read and
+  // write the open inspection, so that code works unchanged for whichever customer is open.
+  const setInspectionPart = (part) => (next) => setInspections(prev => {
+    const cur = prev[activeInspectionKey];
+    if (!cur) return prev;
+    return { ...prev, [activeInspectionKey]: { ...cur, [part]: typeof next === 'function' ? next(cur[part]) : next } };
   });
+  const roomList = inspection ? inspection.rooms : NO_ITEMS;
+  const setRoomList = setInspectionPart('rooms');
+  const systemHealth = inspection ? inspection.health : NO_HEALTH;
+  const setSystemHealth = setInspectionPart('health');
+  const equipmentLog = inspection ? inspection.equipment : NO_ITEMS;
+  const setEquipmentLog = setInspectionPart('equipment');
+  const [expandedRoomIds, setExpandedRoomIds] = useState({});
   const [expandedSysItems, setExpandedSysItems] = useState({});
-  const [equipmentLog, setEquipmentLog] = usePersistentState('equipmentLog', []);
+  const openInspection = (key) => { setInspectionKey(String(key)); setExpandedRoomIds({}); setExpandedSysItems({}); setMaintenanceTab('rooms'); };
+  const startInspection = (clientId) => {
+    const key = String(clientId);
+    setInspections(prev => (prev[key] ? prev : { ...prev, [key]: blankInspection() }));
+    openInspection(key);
+  };
+  const assignInspection = (fromKey, clientId) => {
+    const key = String(clientId);
+    setInspections(prev => { if (!prev[fromKey] || prev[key]) return prev; const { [fromKey]: moved, ...rest } = prev; return { ...rest, [key]: moved }; });
+    setInspectionKey(key);
+    showToast('Inspection assigned');
+  };
+  const deleteInspection = (key) => {
+    setInspections(prev => { const { [key]: gone, ...rest } = prev; return rest; });
+    if (activeInspectionKey === key) setInspectionKey(null);
+    showToast('Inspection deleted');
+  };
   const [isAddingRoom, setIsAddingRoom] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
   const newRoomInputRef = useRef(null);
@@ -459,6 +480,9 @@ export default function SparkswerksBusinessSuite() {
   window.__ssw = {
     clients, activeClient: contractClient, company, setCompany,
     rooms: roomList, setRooms: setRoomList, health: systemHealth, equipment: equipmentLog, floors: floorData,
+    // Each home's own inspection, for the Home Files record; and whose inspection is open, for Settings > Rooms.
+    inspectionFor: (clientId) => inspections[String(clientId)] || null,
+    inspectionLabel: inspection ? (inspectionClient ? inspectionClient.name : 'the unassigned inspection') : '',
     estimates, invoices, inventory, setInventory,
     calc: calcTotals, toast: showToast, refresh: () => forceRefresh(n => n + 1),
     invoiceWorksheet: (worksheet) => { setIncoming({ worksheet }); openFinancials('invoices'); },
@@ -544,14 +568,14 @@ export default function SparkswerksBusinessSuite() {
 
   const renderOperations = () => (
       <div className="flex flex-col md:flex-row h-full bg-slate-50">
-          <aside className="shrink-0 md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-2 md:p-4 flex md:flex-col gap-2 overflow-x-auto">
+          <aside className="no-print shrink-0 md:w-64 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-2 md:p-4 flex md:flex-col gap-2 overflow-x-auto">
               <h2 className="hidden md:block font-bold text-slate-400 text-xs uppercase mb-2">Operations</h2>
               <button onClick={() => setOperationsView('contracts')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${operationsView === 'contracts' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><FileSignature size={18}/> Contracts</button>
               <button onClick={() => setOperationsView('inspections')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${operationsView === 'inspections' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><ClipboardCheck size={18}/> Inspections</button>
               <button onClick={() => setOperationsView('inventory')} className={`shrink-0 flex-1 md:flex-none whitespace-nowrap flex items-center justify-center md:justify-start gap-2 md:gap-3 px-2 py-2 md:p-3 rounded-lg text-sm md:text-base font-medium ${operationsView === 'inventory' ? 'bg-orange-50 text-orange-700' : 'hover:bg-slate-50 text-slate-600'}`}><Box size={18}/> Inventory</button>
           </aside>
 
-          <div className="flex-1 min-h-0 min-w-0 p-3 sm:p-6 overflow-y-auto">
+          <div className="no-print flex-1 min-h-0 min-w-0 p-3 sm:p-6 overflow-y-auto">
               {/* --- CONTRACTS VIEW --- */}
               {operationsView === 'contracts' && (
                   <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-8">
@@ -620,10 +644,17 @@ export default function SparkswerksBusinessSuite() {
                               <ClipboardList size={24} className="text-yellow-500"/>
                               <div>
                                   <h2 className="text-xl font-bold">Maintenance & Safety Audit</h2>
-                                  <p className="text-xs text-slate-400">Home Inspection Log</p>
+                                  <p className="text-xs text-slate-400">{inspection ? `Inspection for ${inspectionClient ? inspectionClient.name : 'no customer yet'}` : 'Home Inspection Log'}</p>
                               </div>
                           </div>
                       </div>
+                      <InspectionBar
+                          clients={clients} inspections={inspections} activeKey={activeInspectionKey} inspection={inspection}
+                          onOpen={openInspection} onStart={startInspection} onLeave={() => setInspectionKey(null)}
+                          onMeta={(patch) => setInspections(prev => (prev[activeInspectionKey] ? { ...prev, [activeInspectionKey]: { ...prev[activeInspectionKey], ...patch } } : prev))}
+                          onAssign={assignInspection} onDelete={deleteInspection} onReport={() => setShowInspectionReport(true)}
+                      />
+                      {inspection && <>
                       <div className="flex border-b border-gray-200 shrink-0 bg-gray-50">
                           <button onClick={() => setMaintenanceTab('rooms')} className={`flex-1 px-4 py-3 font-bold text-xs flex justify-center items-center gap-2 ${maintenanceTab === 'rooms' ? 'border-b-2 border-blue-600 text-blue-600 bg-blue-50' : 'text-gray-600 hover:bg-gray-100'}`}><ListTodo size={16}/> Rooms</button>
                           <button onClick={() => setMaintenanceTab('system')} className={`flex-1 px-4 py-3 font-bold text-xs flex justify-center items-center gap-2 ${maintenanceTab === 'system' ? 'border-b-2 border-red-600 text-red-600 bg-red-50' : 'text-gray-600 hover:bg-gray-100'}`}><Activity size={16}/> System</button>
@@ -783,6 +814,7 @@ export default function SparkswerksBusinessSuite() {
                               </div>
                           )}
                       </div>
+                      </>}
                   </div>
               )}
 
@@ -934,10 +966,14 @@ export default function SparkswerksBusinessSuite() {
                   company={company} setCompany={setCompany}
                   showToast={showToast}
                   incoming={incoming} onIncomingDone={() => setIncoming(null)}
+                  onOpenInspection={(clientId) => { startInspection(clientId); setOperationsView('inspections'); setCurrentView('operations'); }}
+                  hasInspection={(clientId) => !!inspections[String(clientId)]}
               />
           )}
           {currentView === 'operations' && renderOperations()}
       </div>
+
+      {showInspectionReport && inspection && <InspectionReport inspection={inspection} client={inspectionClient} clients={clients} company={company} onClose={() => setShowInspectionReport(false)} showToast={showToast} />}
 
       {/* Upload and viewer windows for client files; they can open over any screen. */}
       <DocumentsHost clients={clients} showToast={showToast} />

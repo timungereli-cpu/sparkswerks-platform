@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Bell, Building2, CornerDownRight, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, Users } from 'lucide-react';
+import { ArrowLeft, Bell, Building2, ClipboardCheck, CornerDownRight, Mail, MapPin, Pencil, Phone, Plus, Search, Trash2, Users } from 'lucide-react';
 import {
   ACTIVITY_KINDS, CLIENT_STATUSES, addressLines, calcTotals, clientSummary, contractorOf, customersOf, estimateStatus,
   formatDate, invoiceBalance, invoiceStatus, isContractor, money, round2, termsLabel, todayISO, uid,
@@ -18,7 +18,7 @@ const DetailRow = ({ label, children }) => (
 
 // Clients and contractors on the left, everything about the chosen one on the right.
 // A contractor is a builder or GC; customers served through them are filed under them.
-export default function ClientsView({ clients, setClients, estimates, invoices, company, selectedId, setSelectedId, onNewDoc, onOpenDoc, onReceivePayment, showToast }) {
+export default function ClientsView({ clients, setClients, estimates, invoices, company, selectedId, setSelectedId, onNewDoc, onOpenDoc, onReceivePayment, showToast, onOpenInspection, hasInspection }) {
   useDocuments(); // keeps the Files count current
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -186,6 +186,7 @@ export default function ClientsView({ clients, setClients, estimates, invoices, 
                   {isGc && <button type="button" className={btn.primary} onClick={() => setForm({ preset: { contractorId: client.id } })}><Plus size={16} /> Customer</button>}
                   <button type="button" className={isGc ? btn.secondary : btn.primary} onClick={() => onNewDoc('estimate', client.id)}><Plus size={16} /> Estimate</button>
                   <button type="button" className={isGc ? btn.secondary : btn.primary} onClick={() => onNewDoc('invoice', client.id)}><Plus size={16} /> Invoice</button>
+                  {onOpenInspection && <button type="button" className={btn.secondary} onClick={() => onOpenInspection(client.id)}><ClipboardCheck size={15} /> {hasInspection?.(client.id) ? 'Inspection' : 'Start inspection'}</button>}
                   <button type="button" className={btn.secondary} onClick={() => setForm({ client })}><Pencil size={15} /> Edit</button>
                 </div>
               </div>

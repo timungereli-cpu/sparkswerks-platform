@@ -121,6 +121,7 @@ var listDefaults={},LISTS=[
  ['leadSources','How clients found you','Offered on the client form','Sales & clients'],
  ['noteTypes','Client note types','Offered when you log a note on a client','Sales & clients'],
  ['documentTypes','File types','Kinds of file on a client record: permit, inspection report, plans','Sales & clients'],
+ ['defaultRooms','Rooms on a new inspection','The room list every new inspection starts with','Room-by-room audit'],
  ['switchModels','Switch & dimmer models','Offered when you add a control to a room','Room-by-room audit'],
  ['colors','Device colors','Colors for receptacles, switches and controls','Room-by-room audit'],
  ['fixtureTypes','Fixture types','Offered when you add a fixture to a room','Room-by-room audit'],
@@ -335,8 +336,10 @@ function vInventory(){
 }
 function roomHasData(r){return(r.fixtures||[]).length||(r.controls||[]).length||(r.notes||'').trim()||Object.keys(r.deviceCounts||{}).some(function(k){return num((r.deviceCounts[k]||{}).count)>0})}
 function vRooms(){
+  var who=app().inspectionLabel;
+  if(!who)return'<section class="hs-card"><h3 class="hs-h3 sx-h3">Rooms</h3><p class="hs-dim">Rooms belong to an inspection. Open a customer\u2019s inspection first (Operations, then Inspections), then come back here to rename, reorder, add or remove its rooms.</p><p class="hs-dim sx-top">To change the room list every new inspection starts with, use Lists, then \u201cRooms on a new inspection\u201d.</p></section>';
   var rooms=Array.isArray(app().rooms)?app().rooms:[];
-  var h='<section class="hs-card"><div class="sx-bar"><h3 class="hs-h3 sx-h3">Rooms</h3><span class="hs-dim">'+rooms.length+' rooms</span></div><p class="hs-dim">These are the rooms in the room-by-room audit. Rename, reorder, add or remove them.</p>'+
+  var h='<section class="hs-card"><div class="sx-bar"><h3 class="hs-h3 sx-h3">Rooms</h3><span class="hs-dim">'+rooms.length+' rooms</span></div><p class="hs-dim">These are the rooms in the inspection for '+esc(who)+'. Rename, reorder, add or remove them.</p>'+
     '<form class="sx-row sx-top" data-form="room-add"><label class="hs-sr" for="sx_room_new">New room name</label><input id="sx_room_new" class="hs-input" placeholder="New room name" autocomplete="off"><button type="submit" class="hs-btn hs-btn-dark">Add room</button></form>';
   rooms.forEach(function(r,i){
     h+='<div class="sx-row"><label class="hs-sr" for="'+bid('room.'+i)+'">Room '+(i+1)+' name</label><input id="'+bid('room.'+i)+'" class="hs-input" data-bind="room.'+i+'" value="'+esc(r.name)+'" autocomplete="off">'+
