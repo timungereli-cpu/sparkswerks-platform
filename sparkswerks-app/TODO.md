@@ -154,6 +154,20 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
       match on every field are added up across rooms, with a grand total.
 - [x] The floor plan is one per customer (see Planner above), and the home
       record in Home Files shows that home's own plan.
+- [x] **Photos in each room.** Take photo (opens the camera on a phone or
+      tablet) and Upload (several at once) inside every room of an
+      inspection. Tap a photo to see it full size, caption it, download it or
+      delete it. Photos stay with the visit they were taken on, print in the
+      inspection report (they can be left out), and show in that home's
+      record in Home Files. See `src/lib/photos.js`, `src/photos/`.
+- [x] **Photos on worksheets.** The same Take photo and Upload on every
+      worksheet, with a photo count in the worksheet list. A filed worksheet
+      keeps its photos and locks adding until it is reopened.
+- [ ] Photos are stored on this device only, shrunk to 2,000 pixels on the
+      long side. They are not attached to invoices or emailed, and are not
+      listed on the client's Files tab.
+- [ ] Take photo relies on the phone's own camera screen; the app does not
+      show a live camera view of its own.
 - [ ] Blueprints and plans are stored on this device only. A PDF is kept as a
       picture of the chosen page (up to 3,200 pixels on the long side), so
       very fine print on a large sheet may be soft when zoomed far in.

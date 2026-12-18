@@ -114,16 +114,22 @@ function renderPlan(c){
 var DEV={receptacles:'Receptacles',switch1p:'Single-pole switches',switch3w:'3-way switches',switch4w:'4-way switches',smoke:'Smoke alarms',co:'CO alarms'};
 /* Each home shows its own inspection, not whichever one happens to be open. */
 function insp(c){var f=app().inspectionFor,i=typeof f==='function'&&c?f(c.id):null;return i||{rooms:[],health:{},equipment:[]}}
+function roomPhotos(rec,r){
+  var ph=app().photos;if(!ph||!rec||!rec.id)return'';
+  var list=ph.list(ph.room(rec.id,r.id));if(!list.length)return'';
+  return'<div class="sx-photos">'+list.map(function(p,i){var u=ph.url(p.id);
+    return'<button type="button" class="sx-photo" data-act="photo-open" data-id="'+esc(p.id)+'" aria-label="Photo '+(i+1)+(p.caption?': '+esc(p.caption):'')+'">'+(u?'<img src="'+esc(u)+'" alt="">':'<span class="sx-photo-wait">'+(u===''?'Not on this device':'Loading\u2026')+'</span>')+(p.caption?'<span class="sx-photo-cap">'+esc(p.caption)+'</span>':'')+'</button>'}).join('')+'</div>';
+}
 function renderRooms(c){
-  var rooms=insp(c).rooms||[],html='';
+  var rec=insp(c),rooms=rec.rooms||[],html='';
   rooms.forEach(function(r){
     var rows=[];
     Object.keys(r.deviceCounts||{}).forEach(function(k){var d=r.deviceCounts[k]||{};if(Number(d.count)>0)rows.push('<li><b>'+Number(d.count)+'</b> '+esc(DEV[k]||k)+(d.color?' <span class="hs-dim">'+esc(d.color)+'</span>':'')+'</li>')});
     (r.fixtures||[]).forEach(function(x){var spec=[x.base,x.watts?x.watts+'W':'',x.color,x.lumens?x.lumens+' lm':''].filter(Boolean).join(' / ');rows.push('<li><b>'+(Number(x.count)||1)+'</b> '+esc(x.type||'Fixture')+(spec?' <span class="hs-dim">'+esc(spec)+'</span>':'')+'</li>')});
     (r.controls||[]).forEach(function(x){rows.push('<li><b>'+(Number(x.count)||1)+'</b> '+esc(x.type||'Control')+(x.color?' <span class="hs-dim">'+esc(x.color)+'</span>':'')+'</li>')});
-    var note=(r.notes||'').trim();
-    if(!rows.length&&!note)return;
-    html+='<div class="hs-sub"><h4>'+esc(r.name||'Room')+'</h4>'+(rows.length?'<ul class="hs-list">'+rows.join('')+'</ul>':'')+(note?'<p class="hs-note">'+esc(note)+'</p>':'')+'</div>';
+    var note=(r.notes||'').trim(),pics=roomPhotos(rec,r);
+    if(!rows.length&&!note&&!pics)return;
+    html+='<div class="hs-sub"><h4>'+esc(r.name||'Room')+'</h4>'+(rows.length?'<ul class="hs-list">'+rows.join('')+'</ul>':'')+(note?'<p class="hs-note">'+esc(note)+'</p>':'')+pics+'</div>';
   });
   return html||empty('No room records have been entered yet.');
 }
@@ -317,6 +323,7 @@ function onClick(ev){
   if(a==='close'){api.close();return}
   if(a==='doc-add'){var da=app().docs;if(da&&da.add&&st.clientId!=null)da.add(st.clientId);return}
   if(a==='doc-open'){var dv=app().docs;if(dv&&dv.open)dv.open(id);return}
+  if(a==='photo-open'){var pv=app().photos;if(pv&&pv.view)pv.view(id,true);return}
   if(a==='home'){st.clientId=id;st.tab='people';st.form=blankForm();st.err='';st.confirm=st.editing=st.invite=null}
   else if(a==='back'){st.clientId=null}
   else if(a==='tab'){st.tab=id}

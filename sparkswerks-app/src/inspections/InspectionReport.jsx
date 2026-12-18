@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { addressLines, contractorOf, formatDate, isContractor } from '../lib/finance.js';
 import { btn } from '../financials/ui.jsx';
+import { photoCount, roomOwner, usePhotos } from '../lib/photos.js';
+import { PhotoPrintGrid } from '../photos/Photos.jsx';
 import { HEALTH_GROUPS, TORQUE_LABELS, inspectionStats, panelTorqueFields, roomHasData, roomTotals } from './inspections.js';
 
 const embedded = (() => {
@@ -25,7 +27,12 @@ export default function InspectionReport({ inspection, client, clients, company,
   // history is this customer's inspections, newest first
   const index = history.findIndex((r) => r.id === inspection.id);
   const earlier = index >= 0 ? history[index + 1] : null;
-  const rooms = inspection.rooms.filter(roomHasData);
+  usePhotos();
+  const [withPhotos, setWithPhotos] = useState(true);
+  const photosIn = (r) => photoCount(roomOwner(inspection.id, r.id));
+  const photoTotal = inspection.rooms.reduce((n, r) => n + photosIn(r), 0);
+  // A room belongs in the report if anything was recorded in it, photos included.
+  const rooms = inspection.rooms.filter((r) => roomHasData(r) || (withPhotos && photosIn(r) > 0));
   const groups = HEALTH_GROUPS.map(([key, title]) => [key, title, inspection.health[key] || []]).filter(([, , list]) => list.length > 0);
   const equipment = inspection.equipment.filter((e) => e && (e.name || e.model || e.serial));
   const bulbs = Object.values(inspection.rooms.reduce((acc, r) => {
@@ -50,7 +57,10 @@ export default function InspectionReport({ inspection, client, clients, company,
       <div className="no-print sticky top-0 z-10 bg-slate-800 text-white px-3 sm:px-6 py-3 flex items-center justify-between gap-2">
         <button type="button" className="inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-bold hover:bg-slate-700" onClick={onClose}><ArrowLeft size={16} /> Back</button>
         <span className="text-sm text-slate-300 truncate">Inspection report{client ? `: ${client.name}` : ''}</span>
-        <button type="button" className={btn.primary} onClick={print}><Printer size={16} /> Print / save PDF</button>
+        <span className="flex items-center gap-3">
+          {photoTotal > 0 && <label className="hidden sm:flex items-center gap-1.5 text-sm cursor-pointer"><input type="checkbox" checked={withPhotos} onChange={(e) => setWithPhotos(e.target.checked)} className="h-4 w-4 accent-green-600" data-testid="report-with-photos" /> Photos ({photoTotal})</label>}
+          <button type="button" className={btn.primary} onClick={print}><Printer size={16} /> Print / save PDF</button>
+        </span>
       </div>
 
       <div className="print-sheet bg-white text-slate-900 max-w-[850px] mx-auto my-4 sm:my-8 p-6 sm:p-12 shadow-2xl text-sm" data-testid="inspection-sheet">
@@ -152,6 +162,7 @@ export default function InspectionReport({ inspection, client, clients, company,
                 <div className="font-bold">{r.name}</div>
                 {rows.length > 0 && <ul className="list-disc ml-5 text-slate-700">{rows.map((t, i) => <li key={i}>{t}</li>)}</ul>}
                 {String(r.notes || '').trim() && <p className="text-slate-600 mt-1 whitespace-pre-wrap"><b>Note: </b>{r.notes}</p>}
+                {withPhotos && <PhotoPrintGrid owner={roomOwner(inspection.id, r.id)} />}
               </div>
             );
           })}

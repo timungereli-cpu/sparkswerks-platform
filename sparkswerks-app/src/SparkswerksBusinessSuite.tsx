@@ -9,7 +9,7 @@ import {
   FilePlus, Share2, Book, Globe, HardHat, CalendarClock, Layers, CheckSquare, 
   Plus, ShoppingCart, LampCeiling, Lamp, StickyNote, AlertTriangle, ChevronUp, 
   CheckCircle2, CircuitBoard, Smartphone, Home, Briefcase, FileSignature, Settings,
-  PenTool, CreditCard, PieChart, Users, ArrowRight, UserPlus, Pencil
+  PenTool, CreditCard, PieChart, Users, ArrowRight, UserPlus, Pencil, Camera
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
 import { appList } from './lib/lists.js';
@@ -28,6 +28,8 @@ import { blueprintUrlNow, calibrate, forgetBlueprint, storeBlueprint, useBluepri
 import { FLOORS, MARK, blueprintBox, elementColor, elementsOf, initialPlans, markCounts, markOf, newPlan, normalizePlans, placeBlueprint, plansFor } from './planner/plans.js';
 import { addDocuments, documentsFor, requestUpload, viewDocument } from './lib/documents.js';
 import { ConfirmDialog, MoneyTile } from './financials/ui.jsx';
+import PhotoStrip, { PhotoHost } from './photos/Photos.jsx';
+import { addPhotos, addedMessage, photoCount, photoUrl, photosFor, pruneRoomPhotos, removePhotosFor, roomOwner, usePhotos, viewPhoto, worksheetOwner } from './lib/photos.js';
 
 // --- CONSTANTS & CONFIGURATION ---
 
@@ -224,6 +226,11 @@ export default function SparkswerksBusinessSuite() {
   const [inspectionLog, setInspectionLog] = usePersistentState('inspectionLog', initialInspectionLog, normalizeInspectionLog);
   const [inspectionId, setInspectionId] = usePersistentState('inspectionId', null);
   const [showInspectionReport, setShowInspectionReport] = useState(false);
+  usePhotos(); // redraw when a photo is added, so room badges stay current
+  // A room photo goes with its room: when the room or its inspection is deleted, so are its photos.
+  useEffect(() => {
+    pruneRoomPhotos(new Set(inspectionLog.flatMap(r => r.rooms.map(room => roomOwner(r.id, room.id)))));
+  }, [inspectionLog]);
   const inspection = inspectionId ? inspectionLog.find(r => r.id === inspectionId) || null : null;
   const inspectionClient = inspection ? clients.find(c => String(c.id) === inspection.clientKey) : undefined;
   const patchInspection = (fn) => setInspectionLog(prev => prev.map(r => (r.id === inspectionId ? fn(r) : r)));
@@ -518,12 +525,13 @@ export default function SparkswerksBusinessSuite() {
   };
 
   // --- INSPECTION/AUDIT HELPERS (From v3.0) ---
+  const roomPhotos = (room) => (inspection ? photoCount(roomOwner(inspection.id, room.id)) : 0);
   const isRoomEdited = (room) => {
     const hasDevices = Object.values(room.deviceCounts).some(d => d.count > 0);
     const hasFixtures = room.fixtures.length > 0;
     const hasControls = room.controls && room.controls.length > 0;
     const hasNotes = room.notes && room.notes.trim().length > 0;
-    return hasDevices || hasFixtures || hasControls || hasNotes;
+    return hasDevices || hasFixtures || hasControls || hasNotes || roomPhotos(room) > 0;
   };
   const toggleRoomExpansion = (id) => { setExpandedRoomIds(prev => ({...prev, [id]: !prev[id]})); };
   const toggleSysItem = (id) => { setExpandedSysItems(prev => ({...prev, [id]: !prev[id]})); };
@@ -599,6 +607,11 @@ export default function SparkswerksBusinessSuite() {
     plansFor: (clientId) => plansFor(plans, clientId),
     blueprintUrl: (fileId) => blueprintUrlNow(fileId, () => window.__homeShare && window.__homeShare.refresh && window.__homeShare.refresh()),
     markColors: MARK,
+    // Job photos, for the worksheets and the home record.
+    photos: {
+      list: photosFor, url: photoUrl, view: viewPhoto, removeFor: removePhotosFor, message: addedMessage,
+      add: addPhotos, worksheet: worksheetOwner, room: roomOwner,
+    },
   };
   const openSuite = (view, tab) => window.__suite && window.__suite.open(view, tab);
   const openHomeFiles = () => window.__homeShare && window.__homeShare.open();
@@ -783,7 +796,7 @@ export default function SparkswerksBusinessSuite() {
                                   {roomList.map(room => (
                                       <div key={room.id} className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
                                           <div onClick={() => toggleRoomExpansion(room.id)} className="w-full flex justify-between items-center p-4 bg-gray-50 hover:bg-gray-100 transition border-b border-gray-100 cursor-pointer">
-                                              <div className="flex items-center gap-3"><h3 className="font-bold text-lg text-slate-800">{room.name}</h3>{isRoomEdited(room) && <span className="bg-green-100 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200 flex items-center gap-1"><CheckCircle2 size={10}/> Edited</span>}</div>
+                                              <div className="flex items-center gap-3"><h3 className="font-bold text-lg text-slate-800">{room.name}</h3>{isRoomEdited(room) && <span className="bg-green-100 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200 flex items-center gap-1"><CheckCircle2 size={10}/> Edited</span>}{roomPhotos(room) > 0 && <span className="bg-blue-100 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1" data-testid="room-photo-badge"><Camera size={10}/> {roomPhotos(room)}</span>}</div>
                                               {expandedRoomIds[room.id] ? <ChevronUp size={20} className="text-gray-400"/> : <ChevronDown size={20} className="text-gray-400"/>}
                                           </div>
                                           {expandedRoomIds[room.id] && (
@@ -816,6 +829,7 @@ export default function SparkswerksBusinessSuite() {
                                                       <div className="flex justify-between items-center mb-2"><h4 className="text-xs font-bold text-yellow-800 flex items-center gap-1"><Lightbulb size={12}/> Fixtures</h4><div className="flex gap-2"><select className="text-[10px] bg-white border border-yellow-200 px-2 py-1 rounded outline-none" value="" onChange={(e) => { if (e.target.value) addFixture(room.id, e.target.value); }}><option value="" disabled>+ Add</option>{FIXTURE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}</select></div></div>
                                                       {room.fixtures.map(f => (<div key={f.id} className="flex gap-1 items-center mb-1 bg-white p-1 rounded border border-yellow-100"><span className="text-[9px] font-bold w-14 truncate">{f.type}</span><input placeholder="Base" value={f.base} onChange={e=>updateFixture(room.id, f.id, 'base', e.target.value)} className="w-12 p-0.5 text-[10px] border rounded"/><input placeholder="Watts" value={f.watts} onChange={e=>updateFixture(room.id, f.id, 'watts', e.target.value)} className="w-10 p-0.5 text-[10px] border rounded"/><input placeholder="Color" value={f.color} onChange={e=>updateFixture(room.id, f.id, 'color', e.target.value)} className="w-14 p-0.5 text-[10px] border rounded"/><input type="number" placeholder="#" value={f.count} onChange={e=>updateFixture(room.id, f.id, 'count', e.target.value)} className="w-8 p-0.5 text-[10px] border rounded text-center"/><button onClick={() => deleteFixture(room.id, f.id)} className="text-red-400 hover:text-red-600"><X size={12}/></button></div>))}
                                                   </div>
+                                                  <div className="mb-4"><PhotoStrip owner={roomOwner(inspection.id, room.id)} label={`${room.name} photos`} showToast={showToast} /></div>
                                                   <div className="flex flex-col gap-2"><div className="flex justify-end"><button onClick={() => toggleNote(room.id)} className="text-[10px] font-bold text-gray-500 hover:text-blue-600 flex items-center gap-1 transition"><StickyNote size={12}/> {room.isNoteOpen ? 'Close Notes' : 'NOTE +'}</button></div>{room.isNoteOpen && (<textarea value={room.notes} onChange={(e) => updateNote(room.id, e.target.value)} className="w-full p-2 text-sm border border-gray-300 rounded bg-yellow-50 focus:bg-white transition h-20 outline-none resize-none shadow-inner" placeholder="Enter custom notes..."/>)}</div>
                                               </div>
                                           )}
@@ -1133,6 +1147,7 @@ export default function SparkswerksBusinessSuite() {
 
       {/* Upload and viewer windows for client files; they can open over any screen. */}
       <DocumentsHost clients={clients} showToast={showToast} />
+      <PhotoHost showToast={showToast} />
 
       {/* PHONE NAVIGATION */}
       <nav className="no-print md:hidden shrink-0 grid grid-cols-4 bg-slate-900 border-t border-slate-800 z-30" aria-label="Main">

@@ -197,6 +197,15 @@ function applyInventory(w,sign){
   return hit;
 }
 
+/* ---------- job photos (kept by the app, see src/lib/photos.js) ---------- */
+function P(){return app().photos||null}
+function wsPhotos(w){var ph=P();return ph&&w?ph.list(ph.worksheet(w.id)):[]}
+function photoGrid(list){
+  var ph=P();if(!ph||!list.length)return'';
+  return'<div class="sx-photos">'+list.map(function(p,i){var u=ph.url(p.id);
+    return'<button type="button" class="sx-photo" data-act="photo-view" data-id="'+esc(p.id)+'" aria-label="Photo '+(i+1)+(p.caption?': '+esc(p.caption):'')+'">'+(u?'<img src="'+esc(u)+'" alt="">':'<span class="sx-photo-wait">'+(u===''?'Not on this device':'Loading…')+'</span>')+(p.caption?'<span class="sx-photo-cap">'+esc(p.caption)+'</span>':'')+'</button>'}).join('')+'</div>';
+}
+
 /* ---------- small html helpers ---------- */
 function bid(b){return'sx_'+b.replace(/[^\w]/g,'_')}
 function fld(label,inner,cls){return'<div class="sx-f'+(cls?' '+cls:'')+'">'+label+inner+'</div>'}
@@ -210,7 +219,7 @@ function sel(bind,opts,val,label,o){o=o||{};var id=bid(bind),has=false;
 function empty(t){return'<p class="hs-empty">'+t+'</p>'}
 
 /* ---------- state ---------- */
-var st={open:false,view:'worksheets',wsId:null,filter:'all',picking:false,confirm:null,tab:'company',tplId:'electrical',openSet:{},co:null};
+var st={open:false,view:'worksheets',wsId:null,filter:'all',picking:false,confirm:null,tab:'company',tplId:'electrical',openSet:{},co:null,photoBusy:''};
 function ws(){return worksheets.filter(function(w){return w.id===st.wsId})[0]}
 
 /* ---------- worksheets: list ---------- */
@@ -222,7 +231,7 @@ function vList(){
   if(!list.length)return h+empty(worksheets.length?'No worksheets of this type yet.':'No worksheets yet. Start one for today’s job with New worksheet.')+'</div>';
   list.forEach(function(w){
     var t=totals(w);
-    h+='<button class="hs-card hs-home" data-act="open-ws" data-id="'+w.id+'"><div class="hs-grow"><div class="hs-strong">'+esc(w.clientName||'No client')+(w.po?' <span class="hs-dim">PO '+esc(w.po)+'</span>':'')+'</div><div class="hs-dim">'+esc(day(w.date))+' · '+esc(tpl(w.templateId).name)+(w.workType?' · '+esc(w.workType):'')+'</div><div class="hs-chips"><span class="hs-chip '+(w.status==='filed'?'hs-chip-on':'hs-chip-warn')+'">'+(w.status==='filed'?'Filed':'Draft')+'</span><span class="hs-chip">'+w.items.length+' item'+(w.items.length===1?'':'s')+'</span>'+(w.invoiceId?'<span class="hs-chip hs-chip-on">Invoiced '+esc(w.invoiceNumber||'')+'</span>':'')+'</div></div><div class="hs-amt hs-strong">'+money(t.total)+'</div></button>';
+    h+='<button class="hs-card hs-home" data-act="open-ws" data-id="'+w.id+'"><div class="hs-grow"><div class="hs-strong">'+esc(w.clientName||'No client')+(w.po?' <span class="hs-dim">PO '+esc(w.po)+'</span>':'')+'</div><div class="hs-dim">'+esc(day(w.date))+' · '+esc(tpl(w.templateId).name)+(w.workType?' · '+esc(w.workType):'')+'</div><div class="hs-chips"><span class="hs-chip '+(w.status==='filed'?'hs-chip-on':'hs-chip-warn')+'">'+(w.status==='filed'?'Filed':'Draft')+'</span><span class="hs-chip">'+w.items.length+' item'+(w.items.length===1?'':'s')+'</span>'+(wsPhotos(w).length?'<span class="hs-chip">'+wsPhotos(w).length+' photo'+(wsPhotos(w).length===1?'':'s')+'</span>':'')+(w.invoiceId?'<span class="hs-chip hs-chip-on">Invoiced '+esc(w.invoiceNumber||'')+'</span>':'')+'</div></div><div class="hs-amt hs-strong">'+money(t.total)+'</div></button>';
   });
   return h+'</div>';
 }
@@ -289,6 +298,13 @@ function vEdit(w){
   /* status + notes */
   h+='<section class="hs-card"><h3 class="hs-h3 sx-h3">Job status</h3><div class="hs-secs">'+t.statuses.map(function(s2){return'<label class="hs-check"><input type="checkbox" data-bind="wss" value="'+esc(s2)+'"'+(w.statuses.indexOf(s2)>=0?' checked':'')+(dis?' disabled':'')+'><span><b>'+esc(s2)+'</b></span></label>'}).join('')+'</div>'+
     '<div class="sx-f sx-top"><label class="hs-label" for="sx_ws_notes">Notes</label><textarea id="sx_ws_notes" class="hs-input hs-ta" rows="4" data-bind="ws.notes"'+(dis?' disabled':'')+'>'+esc(w.notes)+'</textarea></div></section>';
+  /* photos */
+  if(P()){
+    var pl=wsPhotos(w);
+    h+='<section class="hs-card" id="sx_photos"><div class="hs-sechead sx-photohead"><div><h3 class="hs-h3 hs-h3-flat">Photos <span class="hs-dim">('+pl.length+')</span></h3><div class="hs-dim">'+(dis?'Reopen the worksheet to add or change photos.':'Before, during and after. Tap a photo to caption it.')+'</div></div>'+
+      (dis?'':'<div class="hs-actions sx-photo-actions"><label class="hs-btn hs-btn-dark sx-pick">Take photo<input type="file" accept="image/*" capture="environment" data-photo="add" class="sx-file" id="sx_photo_camera"'+(st.photoBusy?' disabled':'')+'></label><label class="hs-btn sx-pick">Upload<input type="file" accept="image/*" multiple data-photo="add" class="sx-file" id="sx_photo_upload"'+(st.photoBusy?' disabled':'')+'></label></div>')+'</div>'+
+      (st.photoBusy?'<p class="hs-dim" role="status">'+esc(st.photoBusy)+'</p>':'')+(pl.length?photoGrid(pl):empty('No photos yet.'))+'</section>';
+  }
   h+='<section class="hs-card sx-totals" id="sx_totals">'+totalsHtml(w)+'</section>';
   h+='<div class="hs-actions sx-foot">'+(dis?(w.invoiceId?'<button class="hs-btn hs-btn-y sx-big" data-act="open-invoice">Open invoice '+esc(w.invoiceNumber||'')+'</button>':'<button class="hs-btn hs-btn-y sx-big" data-act="invoice">Create invoice</button>')+'<button class="hs-btn hs-btn-dark" data-act="reopen">Reopen</button>':'<button class="hs-btn hs-btn-y sx-big" data-act="file">File worksheet</button>')+
     (st.confirm==='ws'?'<button class="hs-btn hs-btn-red" data-act="del-ws">Confirm delete</button><button class="hs-btn" data-act="cancel">Keep</button>':'<button class="hs-btn hs-btn-ghost-red" data-act="ask" data-id="ws">Delete</button>')+'</div></div>';
@@ -443,6 +459,13 @@ function onInput(ev){
 }
 function onChange(ev){
   var t=ev.target,b=t.dataset.bind;
+  if(t.dataset.photo==='add'){
+    var w0=ws(),ph=P(),files=Array.prototype.slice.call(t.files||[]);t.value='';
+    if(!w0||!ph||!files.length)return;
+    st.photoBusy=files.length===1?'Adding photo…':'Adding '+files.length+' photos…';render();
+    ph.add(ph.worksheet(w0.id),files).then(function(r){st.photoBusy='';toast(ph.message(r));render()},function(){st.photoBusy='';toast('The photos could not be added');render()});
+    return;
+  }
   if(b==='tplpick'){st.tplId=t.value;st.confirm=null;render();return}
   if(!b)return;
   var p=b.split('.');
@@ -454,6 +477,7 @@ function onClick(ev){
   var t=ev.target.closest('[data-act]');if(!t)return;
   var a=t.dataset.act,id=t.dataset.id,w=ws();
   if(a==='close'){api.close();return}
+  if(a==='photo-view'){var pv=P();if(pv)pv.view(id,!!(w&&w.status==='filed'));return}
   if(a==='back'){st.wsId=null;st.confirm=null}
   else if(a==='pick'){st.picking=!st.picking}
   else if(a==='filter'){st.filter=id}
@@ -469,7 +493,7 @@ function onClick(ev){
   else if(a==='reopen'&&w){w.status='draft';var hit2=applyInventory(w,1);saveWs();toast(hit2?'Worksheet reopened, inventory restored':'Worksheet reopened')}
   else if(a==='ask'){st.confirm=id}
   else if(a==='cancel'){st.confirm=null}
-  else if(a==='del-ws'&&w){worksheets=worksheets.filter(function(x){return x.id!==w.id});saveWs();st.wsId=null;st.confirm=null;toast('Worksheet deleted')}
+  else if(a==='del-ws'&&w){var pd=P();if(pd)pd.removeFor(pd.worksheet(w.id));worksheets=worksheets.filter(function(x){return x.id!==w.id});saveWs();st.wsId=null;st.confirm=null;toast('Worksheet deleted')}
   else if(a==='tab'){st.tab=id;st.confirm=null;st.co=null}
   else if(a==='inv-add'){var inv=(app().inventory||[]).slice();inv.push({id:Date.now(),name:'',qty:0,price:0});setApp('inventory','setInventory',inv);render();var f=document.getElementById(bid('inv.'+(inv.length-1)+'.name'));if(f)f.focus();return}
   else if(a==='inv-del'){var inv2=(app().inventory||[]).slice();inv2.splice(+id,1);setApp('inventory','setInventory',inv2);st.confirm=null}
@@ -499,6 +523,7 @@ var lastFocus=null;
 var api={
   open:function(view,tab){lastFocus=document.activeElement;st.open=true;st.view=view==='settings'?'settings':'worksheets';if(tab)st.tab=tab;st.wsId=null;st.picking=false;st.confirm=null;st.co=null;render();var b=document.querySelector('#sx-root [data-act="close"]');if(b)b.focus()},
   close:function(){st.open=false;render();if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}},
+  refresh:function(){if(st.open)render()},
   markInvoiced:function(wsId,invoiceId,number){var w=worksheets.filter(function(x){return x.id===wsId})[0];if(!w)return;w.invoiceId=invoiceId;w.invoiceNumber=number||'';saveWs();if(st.open)render()},
   clearInvoice:function(invoiceId){var hit=false;worksheets.forEach(function(w){if(w.invoiceId===invoiceId){delete w.invoiceId;delete w.invoiceNumber;hit=true}});if(hit){saveWs();if(st.open)render()}},
   history:function(c){return worksheets.filter(function(w){return w.status==='filed'&&(String(w.clientId)===String(c.id)||(!w.clientId&&w.clientName===c.name))}).sort(function(a,b){return(b.date||'').localeCompare(a.date||'')}).map(function(w){return{date:w.date,type:tpl(w.templateId).name,workType:w.workType,tech:w.tech,notes:w.notes,items:w.items.map(function(i){return{qty:i.qty,name:itemName(i),action:i.action,location:i.location}})}})}

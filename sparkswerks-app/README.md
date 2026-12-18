@@ -18,6 +18,8 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
   bar and plan details, blueprint upload and controls (`Blueprint.jsx`,
   `blueprint.js`), the symbol library (shapes, the standard set), the library
   panel and the symbol editor.
+- `src/photos/`, `src/lib/photos.js`: job photos taken or uploaded in an
+  inspection room or on a worksheet, and the full-size viewer.
 - `src/files/`: the Files tab on a client, the upload window and the viewer.
 - `src/lib/documents.js`, `src/lib/fileStore.js`: file details and the files
   themselves, kept in the browser (IndexedDB).

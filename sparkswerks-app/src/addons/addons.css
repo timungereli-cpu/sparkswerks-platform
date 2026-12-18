@@ -135,3 +135,16 @@
 .hs-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 10px;vertical-align:baseline}
 .hs-plan-key .hs-dot:first-child{margin-left:0}
 .hs-plan-name{margin:14px 0 2px;font-size:14px;font-weight:700}
+
+/* Job photos in the worksheets and the home record */
+.sx-photohead{align-items:flex-start;flex-wrap:wrap}
+.sx-photo-actions{margin:0}
+.sx-pick{position:relative;cursor:pointer}
+.sx-pick:focus-within{outline:2px solid #2563eb;outline-offset:2px}
+.sx-file{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0}
+.sx-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.sx-photo{position:relative;width:92px;height:92px;padding:0;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f1f5f9;cursor:pointer}
+.sx-photo:hover,.sx-photo:focus-visible{outline:2px solid #2563eb;outline-offset:1px}
+.sx-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.sx-photo-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:#64748b;text-align:center;padding:4px}
+.sx-photo-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);color:#fff;font-size:10px;line-height:1.2;padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
