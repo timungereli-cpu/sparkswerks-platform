@@ -16,6 +16,16 @@ export const storageAvailable = (() => {
   }
 })();
 
+// True when something has been saved under this key, whatever its value.
+export const hasSaved = (key) => {
+  if (!storageAvailable) return false;
+  try {
+    return window.localStorage.getItem(STORAGE_PREFIX + key) !== null;
+  } catch (err) {
+    return false;
+  }
+};
+
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export const loadSaved = (key, fallback) => {

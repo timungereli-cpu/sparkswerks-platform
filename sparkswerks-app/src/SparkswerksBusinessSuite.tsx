@@ -18,7 +18,7 @@ import FinancialsView from './financials/FinancialsView.jsx';
 import DocumentsHost from './files/DocumentsHost.jsx';
 import InspectionBar from './inspections/InspectionBar.jsx';
 import InspectionReport from './inspections/InspectionReport.jsx';
-import { blankInspection, initialInspections, normalizeInspections } from './inspections/inspections.js';
+import { blankInspection, copyForward, initialInspectionLog, inspectionsFor, latestInspection, normalizeInspectionLog } from './inspections/inspections.js';
 import SymbolEditor from './planner/SymbolEditor.jsx';
 import SymbolLibrary from './planner/SymbolLibrary.jsx';
 import { DEFAULT_SYMBOLS, SymbolGlyph, deviceFromSymbol, hitRadius, normalizeFloorData, normalizeSymbols } from './planner/symbols.jsx';
@@ -215,20 +215,16 @@ export default function SparkswerksBusinessSuite() {
 
   // Operations - Inspection/Audit State
   const [maintenanceTab, setMaintenanceTab] = useState('rooms');
-  // One inspection per customer, keyed by the customer's id (see src/inspections/inspections.js).
-  const [inspections, setInspections] = usePersistentState('inspections', initialInspections, normalizeInspections);
-  const [inspectionKey, setInspectionKey] = usePersistentState('inspectionKey', null);
+  // Every inspection for every customer, each a dated record (see src/inspections/inspections.js).
+  const [inspectionLog, setInspectionLog] = usePersistentState('inspectionLog', initialInspectionLog, normalizeInspectionLog);
+  const [inspectionId, setInspectionId] = usePersistentState('inspectionId', null);
   const [showInspectionReport, setShowInspectionReport] = useState(false);
-  const activeInspectionKey = inspectionKey != null && inspections[String(inspectionKey)] ? String(inspectionKey) : null;
-  const inspection = activeInspectionKey ? inspections[activeInspectionKey] : null;
-  const inspectionClient = activeInspectionKey ? clients.find(c => String(c.id) === activeInspectionKey) : undefined;
+  const inspection = inspectionId ? inspectionLog.find(r => r.id === inspectionId) || null : null;
+  const inspectionClient = inspection ? clients.find(c => String(c.id) === inspection.clientKey) : undefined;
+  const patchInspection = (fn) => setInspectionLog(prev => prev.map(r => (r.id === inspectionId ? fn(r) : r)));
   // The rest of this screen was written against three separate lists. These read and
-  // write the open inspection, so that code works unchanged for whichever customer is open.
-  const setInspectionPart = (part) => (next) => setInspections(prev => {
-    const cur = prev[activeInspectionKey];
-    if (!cur) return prev;
-    return { ...prev, [activeInspectionKey]: { ...cur, [part]: typeof next === 'function' ? next(cur[part]) : next } };
-  });
+  // write the open inspection, so that code works unchanged for whichever one is open.
+  const setInspectionPart = (part) => (next) => patchInspection(r => ({ ...r, [part]: typeof next === 'function' ? next(r[part]) : next }));
   const roomList = inspection ? inspection.rooms : NO_ITEMS;
   const setRoomList = setInspectionPart('rooms');
   const systemHealth = inspection ? inspection.health : NO_HEALTH;
@@ -237,21 +233,26 @@ export default function SparkswerksBusinessSuite() {
   const setEquipmentLog = setInspectionPart('equipment');
   const [expandedRoomIds, setExpandedRoomIds] = useState({});
   const [expandedSysItems, setExpandedSysItems] = useState({});
-  const openInspection = (key) => { setInspectionKey(String(key)); setExpandedRoomIds({}); setExpandedSysItems({}); setMaintenanceTab('rooms'); };
-  const startInspection = (clientId) => {
+  const openInspection = (id) => { setInspectionId(id); setExpandedRoomIds({}); setExpandedSysItems({}); setMaintenanceTab('rooms'); };
+  // mode: 'open' opens the customer's latest or starts their first; 'copy' starts a new
+  // one from their latest; 'blank' starts a new empty one.
+  const startInspection = (clientId, mode = 'open') => {
     const key = String(clientId);
-    setInspections(prev => (prev[key] ? prev : { ...prev, [key]: blankInspection() }));
-    openInspection(key);
+    const latest = latestInspection(inspectionLog, key);
+    if (mode === 'open' && latest) return openInspection(latest.id);
+    const record = mode === 'copy' && latest ? copyForward(latest, key) : { id: uid('insp'), clientKey: key, ...blankInspection() };
+    setInspectionLog(prev => [...prev, record]);
+    openInspection(record.id);
+    if (latest) showToast(mode === 'copy' ? 'New inspection started from the latest one' : 'New blank inspection started');
+    return undefined;
   };
-  const assignInspection = (fromKey, clientId) => {
-    const key = String(clientId);
-    setInspections(prev => { if (!prev[fromKey] || prev[key]) return prev; const { [fromKey]: moved, ...rest } = prev; return { ...rest, [key]: moved }; });
-    setInspectionKey(key);
+  const assignInspection = (id, clientId) => {
+    setInspectionLog(prev => prev.map(r => (r.id === id ? { ...r, clientKey: String(clientId) } : r)));
     showToast('Inspection assigned');
   };
-  const deleteInspection = (key) => {
-    setInspections(prev => { const { [key]: gone, ...rest } = prev; return rest; });
-    if (activeInspectionKey === key) setInspectionKey(null);
+  const deleteInspection = (id) => {
+    setInspectionLog(prev => prev.filter(r => r.id !== id));
+    if (inspectionId === id) setInspectionId(null);
     showToast('Inspection deleted');
   };
   const [isAddingRoom, setIsAddingRoom] = useState(false);
@@ -481,7 +482,7 @@ export default function SparkswerksBusinessSuite() {
     clients, activeClient: contractClient, company, setCompany,
     rooms: roomList, setRooms: setRoomList, health: systemHealth, equipment: equipmentLog, floors: floorData,
     // Each home's own inspection, for the Home Files record; and whose inspection is open, for Settings > Rooms.
-    inspectionFor: (clientId) => inspections[String(clientId)] || null,
+    inspectionFor: (clientId) => latestInspection(inspectionLog, clientId),
     inspectionLabel: inspection ? (inspectionClient ? inspectionClient.name : 'the unassigned inspection') : '',
     estimates, invoices, inventory, setInventory,
     calc: calcTotals, toast: showToast, refresh: () => forceRefresh(n => n + 1),
@@ -649,9 +650,9 @@ export default function SparkswerksBusinessSuite() {
                           </div>
                       </div>
                       <InspectionBar
-                          clients={clients} inspections={inspections} activeKey={activeInspectionKey} inspection={inspection}
-                          onOpen={openInspection} onStart={startInspection} onLeave={() => setInspectionKey(null)}
-                          onMeta={(patch) => setInspections(prev => (prev[activeInspectionKey] ? { ...prev, [activeInspectionKey]: { ...prev[activeInspectionKey], ...patch } } : prev))}
+                          clients={clients} log={inspectionLog} active={inspection}
+                          onOpen={openInspection} onStart={startInspection} onLeave={() => setInspectionId(null)}
+                          onMeta={(patch) => patchInspection(r => ({ ...r, ...patch }))}
                           onAssign={assignInspection} onDelete={deleteInspection} onReport={() => setShowInspectionReport(true)}
                       />
                       {inspection && <>
@@ -967,13 +968,13 @@ export default function SparkswerksBusinessSuite() {
                   showToast={showToast}
                   incoming={incoming} onIncomingDone={() => setIncoming(null)}
                   onOpenInspection={(clientId) => { startInspection(clientId); setOperationsView('inspections'); setCurrentView('operations'); }}
-                  hasInspection={(clientId) => !!inspections[String(clientId)]}
+                  hasInspection={(clientId) => !!latestInspection(inspectionLog, clientId)}
               />
           )}
           {currentView === 'operations' && renderOperations()}
       </div>
 
-      {showInspectionReport && inspection && <InspectionReport inspection={inspection} client={inspectionClient} clients={clients} company={company} onClose={() => setShowInspectionReport(false)} showToast={showToast} />}
+      {showInspectionReport && inspection && <InspectionReport inspection={inspection} client={inspectionClient} clients={clients} company={company} history={inspectionClient ? inspectionsFor(inspectionLog, inspection.clientKey) : []} onClose={() => setShowInspectionReport(false)} showToast={showToast} />}
 
       {/* Upload and viewer windows for client files; they can open over any screen. */}
       <DocumentsHost clients={clients} showToast={showToast} />

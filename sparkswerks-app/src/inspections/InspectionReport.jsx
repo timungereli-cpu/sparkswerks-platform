@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { addressLines, contractorOf, formatDate, isContractor } from '../lib/finance.js';
 import { btn } from '../financials/ui.jsx';
-import { HEALTH_GROUPS, TORQUE_LABELS, inspectionStats, panelTorqueFields, roomHasData } from './inspections.js';
+import { HEALTH_GROUPS, TORQUE_LABELS, inspectionStats, panelTorqueFields, roomHasData, roomTotals } from './inspections.js';
 
 const embedded = (() => {
   try { return window.self !== window.top; } catch (err) { return true; }
@@ -18,9 +18,13 @@ const Block = ({ title, children }) => (
 const Heading = ({ children }) => <h3 className="text-base font-bold text-slate-900 border-b-2 border-slate-800 pb-1 mt-7 mb-3">{children}</h3>;
 
 // The inspection as a document for the customer and their contractor.
-export default function InspectionReport({ inspection, client, clients, company, onClose, showToast }) {
+export default function InspectionReport({ inspection, client, clients, company, history = [], onClose, showToast }) {
   const gc = client ? contractorOf(client, clients) : undefined;
   const st = inspectionStats(inspection);
+  const totals = roomTotals(inspection.rooms);
+  // history is this customer's inspections, newest first
+  const index = history.findIndex((r) => r.id === inspection.id);
+  const earlier = index >= 0 ? history[index + 1] : null;
   const rooms = inspection.rooms.filter(roomHasData);
   const groups = HEALTH_GROUPS.map(([key, title]) => [key, title, inspection.health[key] || []]).filter(([, , list]) => list.length > 0);
   const equipment = inspection.equipment.filter((e) => e && (e.name || e.model || e.serial));
@@ -68,6 +72,7 @@ export default function InspectionReport({ inspection, client, clients, company,
               <tbody>
                 <tr><td className="pr-4 text-slate-500">Date</td><td className="font-bold">{formatDate(inspection.date)}</td></tr>
                 <tr><td className="pr-4 text-slate-500">Inspected by</td><td>{inspection.inspector || '—'}</td></tr>
+                {history.length > 1 && index >= 0 && <tr><td className="pr-4 text-slate-500">Visit</td><td data-testid="report-visit">{history.length - index} of {history.length}{earlier ? `, previous ${formatDate(earlier.date)}` : ''}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -151,6 +156,24 @@ export default function InspectionReport({ inspection, client, clients, company,
             );
           })}
         </div>
+
+        <Heading>Quantity totals</Heading>
+        {totals.count === 0 ? <p className="text-slate-500">Nothing counted yet.</p> : (
+          <div data-testid="report-totals">
+            <p className="text-slate-600 mb-2">Items that match on every detail are added together across all rooms.</p>
+            {[['Devices', totals.devices], ['Smart controls', totals.controls], ['Fixtures', totals.fixtures]].filter(([, lines]) => lines.length > 0).map(([title, lines]) => (
+              <table key={title} className="w-full mb-4 break-inside-avoid">
+                <thead>
+                  <tr className="text-left text-xs uppercase text-slate-500 border-b border-slate-300"><th className="py-1">{title}</th><th className="py-1">Details</th><th className="py-1 w-16 text-right">Total</th><th className="py-1 pl-4">Rooms</th></tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, i) => <tr key={i} className="border-b border-slate-100 align-top"><td className="py-1 font-medium">{l.item}</td><td className="py-1 text-slate-600">{l.detail || '—'}</td><td className="py-1 text-right font-bold">{l.qty}</td><td className="py-1 pl-4 text-slate-600">{l.rooms.join(', ')}</td></tr>)}
+                  <tr className="bg-slate-100"><td className="py-1 pl-2 font-bold" colSpan={2}>All {title.toLowerCase()}</td><td className="py-1 text-right font-bold">{totals.sum(lines)}</td><td className="py-1 pl-4 text-slate-600">{lines.length} kind{lines.length === 1 ? '' : 's'}</td></tr>
+                </tbody>
+              </table>
+            ))}
+          </div>
+        )}
 
         <Heading>Equipment</Heading>
         {equipment.length === 0 ? <p className="text-slate-500">None recorded.</p> : (
