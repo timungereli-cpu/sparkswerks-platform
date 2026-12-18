@@ -12,9 +12,11 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
 - `src/addons/`: worksheets, settings (company, inventory, rooms, editable
   lists, worksheet setup) and Home Files. Plain JavaScript overlays that talk
   to the app through `window.__ssw`.
-- `src/inspections/`: one inspection per customer, the customer and
-  contractor bar, and the printable inspection report.
-- `src/planner/`: the symbol library (shapes, the standard set), the library
+- `src/inspections/`: dated inspections per customer, the customer and
+  contractor bar, and the printable inspection report with quantity totals.
+- `src/planner/`: plans per customer or contractor (`plans.js`), the planner
+  bar and plan details, blueprint upload and controls (`Blueprint.jsx`,
+  `blueprint.js`), the symbol library (shapes, the standard set), the library
   panel and the symbol editor.
 - `src/files/`: the Files tab on a client, the upload window and the viewer.
 - `src/lib/documents.js`, `src/lib/fileStore.js`: file details and the files
@@ -43,4 +45,6 @@ npm run dev
 npm run build
 ```
 
-The static site is written to `dist/`.
+The static site is written to `dist/`. Asset paths are relative, so it can be
+hosted from any folder. The PDF reader used for blueprints (`pdfjs-dist`) is
+built as separate files that load the first time a PDF is opened.

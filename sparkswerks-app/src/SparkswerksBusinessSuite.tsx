@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
 import { appList } from './lib/lists.js';
-import { DEFAULT_COMPANY, calcTotals, money, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
+import { DEFAULT_COMPANY, calcTotals, money, todayISO, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
 import DocumentsHost from './files/DocumentsHost.jsx';
 import InspectionBar from './inspections/InspectionBar.jsx';
@@ -21,8 +21,12 @@ import InspectionReport from './inspections/InspectionReport.jsx';
 import { blankInspection, copyForward, initialInspectionLog, inspectionsFor, latestInspection, normalizeInspectionLog } from './inspections/inspections.js';
 import SymbolEditor from './planner/SymbolEditor.jsx';
 import SymbolLibrary from './planner/SymbolLibrary.jsx';
-import { DEFAULT_SYMBOLS, SymbolGlyph, deviceFromSymbol, hitRadius, normalizeFloorData, normalizeSymbols } from './planner/symbols.jsx';
-import { documentsFor, requestUpload, viewDocument } from './lib/documents.js';
+import { DEFAULT_SYMBOLS, SymbolGlyph, deviceFromSymbol, hitRadius, normalizeSymbols } from './planner/symbols.jsx';
+import PlannerBar, { PlanDetails, PlanLegend } from './planner/PlannerBar.jsx';
+import { BlueprintPanel, BlueprintUpload, ScaleWindow } from './planner/Blueprint.jsx';
+import { blueprintUrlNow, calibrate, forgetBlueprint, storeBlueprint, useBlueprintUrl } from './planner/blueprint.js';
+import { FLOORS, MARK, blueprintBox, elementColor, elementsOf, initialPlans, markCounts, markOf, newPlan, normalizePlans, placeBlueprint, plansFor } from './planner/plans.js';
+import { addDocuments, documentsFor, requestUpload, viewDocument } from './lib/documents.js';
 import { ConfirmDialog, MoneyTile } from './financials/ui.jsx';
 
 // --- CONSTANTS & CONFIGURATION ---
@@ -71,14 +75,6 @@ const WIRE_TYPES = [
   { id: '6-2',  label: '6/2 (60A)',  color: '#1F2937', width: 6 }, 
 ];
 
-const FLOORS = [
-  { id: 'basement', label: 'Basement' },
-  { id: 'main', label: 'Main Floor' },
-  { id: 'second', label: '2nd Floor' },
-  { id: 'third', label: '3rd Floor' },
-  { id: 'attic', label: 'Attic' },
-];
-
 const DEVICE_COLORS = appList('colors', ["White", "Lt Almond", "Ivory", "Brown", "Black"]);
 const LUTRON_TYPES = appList('switchModels', ["Lutron 153p", "Lutron 253p", "Lutron Maestro Rotary", "Caseta Non-Dim", "Caseta Dimmable", "Pico Non-Dim", "Pico Dimmable"]);
 const CIRCUIT_SIZES = appList('circuitSizes', ["8", "12", "16", "20", "24", "30", "32", "40", "42", "44", "60"]);
@@ -106,13 +102,6 @@ const EQUIPMENT_VOLTS = appList('equipmentVolts', ['120V', '208V', '240V']);
 // A select's choices, plus the saved value if it has since been removed from the list.
 const withSaved = (list, value) => (value !== undefined && value !== null && value !== '' && !list.map(String).includes(String(value)) ? [value, ...list] : list);
 
-const INITIAL_WALLS = [
-  { id: 'w1', type: 'wall', x1: 60, y1: 60, x2: 560, y2: 60, width: 6 },
-  { id: 'w2', type: 'wall', x1: 560, y1: 60, x2: 560, y2: 460, width: 6 },
-  { id: 'w3', type: 'wall', x1: 560, y1: 460, x2: 60, y2: 460, width: 6 },
-  { id: 'w4', type: 'wall', x1: 60, y1: 460, x2: 60, y2: 60, width: 6 },
-];
-
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Hub', Icon: Home },
   { id: 'planner', label: 'Planner', Icon: PenTool },
@@ -122,8 +111,10 @@ const NAV_ITEMS = [
 
 const Ruler = ({ position, pan, scale, size }) => {
   if (!size.width) return null;
-  const majorTick = 5; 
-  const minorTick = 1;  
+  // Zoomed out, label every 10, 25, 50 or 100 feet so the numbers do not run together.
+  const footPx = PIXELS_PER_FOOT * scale;
+  const majorTick = [5, 10, 25, 50, 100].find(n => n * footPx >= 34) || 100;
+  const minorTick = footPx >= 5 ? 1 : majorTick >= 25 ? 5 : majorTick; 
   const isHorizontal = position === 'top' || position === 'bottom';
   const start = isHorizontal ? -pan.x / scale / PIXELS_PER_FOOT : -pan.y / scale / PIXELS_PER_FOOT;
   const end = isHorizontal ? (size.width - pan.x) / scale / PIXELS_PER_FOOT : (size.height - pan.y) / scale / PIXELS_PER_FOOT;
@@ -183,7 +174,19 @@ export default function SparkswerksBusinessSuite() {
   const [contractClauses, setContractClauses] = usePersistentState('contractClauses', INITIAL_CONTRACT_CLAUSES);
   
   // Planner State
-  const [floorData, setFloorData] = usePersistentState('floorData', { basement: [], main: INITIAL_WALLS, second: [], third: [], attic: [] }, normalizeFloorData);
+  // Every plan, each linked to a customer or contractor (see src/planner/plans.js).
+  const [plans, setPlans] = usePersistentState('plans', initialPlans, normalizePlans);
+  const [planId, setPlanId] = usePersistentState('planId', null);
+  const plan = plans.find(p => p.id === planId) || plans[0];
+  const patchPlan = (fn) => setPlans(prev => prev.map(p => (p.id === plan.id ? fn(p) : p)));
+  // The drawing code was written against one set of floors. These read and write the open plan.
+  const floorData = plan.floors;
+  const setFloorData = (next) => patchPlan(p => ({ ...p, floors: typeof next === 'function' ? next(p.floors) : next }));
+  const [planForm, setPlanForm] = useState(null); // { plan } to edit, or { plan: null } for a new one
+  const [blueprintUpload, setBlueprintUpload] = useState(null); // { replacing }
+  const [showBlueprintPanel, setShowBlueprintPanel] = useState(false);
+  const [calib, setCalib] = useState(null); // { p1, p2 }: the two points marked to set a blueprint's scale
+  const [movingBlueprint, setMovingBlueprint] = useState(null); // { dx, dy } while the blueprint is dragged
   // The symbol library: the standard set to start with, then whatever the user changes or adds.
   const [symbols, setSymbols] = usePersistentState('plannerSymbols', DEFAULT_SYMBOLS, normalizeSymbols);
   const [symbolEditMode, setSymbolEditMode] = useState(false);
@@ -191,6 +194,8 @@ export default function SparkswerksBusinessSuite() {
   const [confirmSymbolReset, setConfirmSymbolReset] = useState(false);
   const [dragging, setDragging] = useState(null); // { id, dx, dy } while a placed symbol is being moved
   const [activeFloor, setActiveFloor] = useState('main');
+  const blueprint = plan.blueprints[activeFloor] || null;
+  const blueprintSrc = useBlueprintUrl(blueprint?.fileId);
   const [tool, setTool] = useState('select'); 
   const [wireType, setWireType] = useState(WIRE_TYPES[0]);
   const [selectedSymbol, setSelectedSymbol] = useState(null);
@@ -292,7 +297,7 @@ export default function SparkswerksBusinessSuite() {
       if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || document.querySelector('[role="dialog"]')) return;
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedElementId) { e.preventDefault(); deleteSelected(); }
       else if ((e.key === 'r' || e.key === 'R') && selectedElementId) rotateSelected();
-      else if (e.key === 'Escape') { setSelectedElementId(null); setTool('select'); setSelectedSymbol(null); }
+      else if (e.key === 'Escape') { setSelectedElementId(null); setTool('select'); setSelectedSymbol(null); setCalib(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -316,14 +321,106 @@ export default function SparkswerksBusinessSuite() {
   const selectedElement = floorData[activeFloor].find(el => el.id === selectedElementId);
   const rotateSelected = () => { if (selectedElement?.type === 'device') updateElements(prev => prev.map(el => (el.id === selectedElementId ? { ...el, rotation: ((el.rotation || 0) + 45) % 360 } : el))); };
   const deleteSelected = () => { if (!selectedElementId) return; updateElements(prev => prev.filter(el => el.id !== selectedElementId)); setSelectedElementId(null); };
+  // Black for what the plan showed originally, red for corrections and add-ons.
+  const toggleMark = () => { if (selectedElementId) updateElements(prev => prev.map(el => (el.id === selectedElementId ? { ...el, mark: markOf(el) === 'change' ? 'original' : 'change' } : el))); };
+
+  // --- PLANS AND BLUEPRINTS ---
+  const resetPlannerTools = () => { setSelectedElementId(null); setTool('select'); setSelectedSymbol(null); setCalib(null); setDragging(null); setMovingBlueprint(null); };
+  const selectPlan = (id) => { setPlanId(id); resetPlannerTools(); setShowBlueprintPanel(false); };
+  const changeFloor = (floor) => { setActiveFloor(floor); resetPlannerTools(); };
+  const setPlannerMode = (mode) => { setTool(mode); setSelectedSymbol(null); setSelectedElementId(null); setCalib(null); };
+  const savePlanDetails = (details) => {
+    if (planForm.plan) {
+      patchPlan(p => ({ ...p, ...details }));
+      showToast('Plan saved');
+    } else {
+      const created = newPlan(details);
+      setPlans(prev => [...prev, created]);
+      selectPlan(created.id);
+      setActiveFloor('main');
+      showToast('New plan started');
+    }
+    setPlanForm(null);
+  };
+  const deletePlan = () => {
+    Object.values(plan.blueprints).forEach(b => forgetBlueprint(b.fileId));
+    const rest = plans.filter(p => p.id !== plan.id);
+    const next = rest.length ? rest : [newPlan({ name: 'Plan 1' })];
+    setPlans(next);
+    selectPlan(next[next.length - 1].id);
+    setPlanForm(null);
+    showToast('Plan deleted');
+  };
+  // From a customer's or contractor's record: their latest plan, or a new one for them.
+  const openPlanFor = (clientId) => {
+    const mine = plansFor(plans, clientId);
+    if (mine.length) selectPlan(mine[mine.length - 1].id);
+    else {
+      const client = clients.find(c => String(c.id) === String(clientId));
+      const created = newPlan({ name: `${client ? client.name : 'New'} plan`, clientId });
+      setPlans(prev => [...prev, created]);
+      selectPlan(created.id);
+      showToast(`New plan started${client ? ` for ${client.name}` : ''}`);
+    }
+    setActiveFloor('main');
+    setCurrentView('planner');
+  };
+  const patchBlueprint = (patch) => patchPlan(p => (p.blueprints[activeFloor] ? { ...p, blueprints: { ...p.blueprints, [activeFloor]: { ...p.blueprints[activeFloor], ...patch } } } : p));
+  const fitView = (box) => {
+    const cw = canvasSize.width || 800, ch = canvasSize.height || 600;
+    // Leave room for the rulers and labels above and the status strip and tool hints below.
+    const top = 60, room = Math.max(120, ch - top - 110);
+    const k = Math.max(0.1, Math.min(3, Math.min((cw - 80) / box.w, room / box.h)));
+    setScale(k);
+    setPan({ x: (cw - box.w * k) / 2 - box.x * k, y: top + (room - box.h * k) / 2 - box.y * k });
+  };
+  const saveBlueprint = async ({ blob, w, h, name, page, floor, clientId, file, keepOriginal }) => {
+    const fileId = uid('bp');
+    const kept = await storeBlueprint(fileId, blob);
+    const old = plan.blueprints[floor];
+    // A revised sheet of the same shape takes the old one's place exactly.
+    const sameShape = old && Math.abs(old.w / old.h - w / h) < 0.02;
+    const place = sameShape ? { x: old.x, y: old.y, scale: (old.w * old.scale) / w } : placeBlueprint(w, h, PIXELS_PER_FOOT);
+    const next = { fileId, name, page, w, h, ...place, opacity: old ? old.opacity : 0.6, hidden: false, scaled: sameShape ? old.scaled : false, addedAt: todayISO() };
+    patchPlan(p => ({ ...p, clientId: clientId || '', blueprints: { ...p.blueprints, [floor]: next } }));
+    if (old) forgetBlueprint(old.fileId);
+    let filed = false;
+    if (keepOriginal && clientId) {
+      try {
+        await addDocuments(clientId, [file], { category: 'Plans / drawings', note: `Blueprint for the plan “${plan.name}”, ${FLOORS.find(f => f.id === floor)?.label}.` });
+        filed = true;
+      } catch (err) { /* the plan picture is saved either way */ }
+    }
+    const client = clients.find(c => String(c.id) === String(clientId));
+    setActiveFloor(floor);
+    resetPlannerTools();
+    setBlueprintUpload(null);
+    setShowBlueprintPanel(true);
+    fitView(blueprintBox(next));
+    showToast(!kept ? 'Blueprint added for this session only: this device is out of storage space' : filed ? `Blueprint added and filed under ${client.name}` : 'Blueprint added to the plan');
+  };
+  const removeBlueprint = () => {
+    if (!blueprint) return;
+    forgetBlueprint(blueprint.fileId);
+    patchPlan(p => { const rest = { ...p.blueprints }; delete rest[activeFloor]; return { ...p, blueprints: rest }; });
+    setShowBlueprintPanel(false);
+    resetPlannerTools();
+    showToast('Blueprint removed. What you drew is still there.');
+  };
+  const applyScale = (feet) => {
+    const result = blueprint && calib?.p2 ? calibrate(blueprint, calib.p1, calib.p2, feet, PIXELS_PER_FOOT) : null;
+    if (result) { patchBlueprint({ ...result, scaled: true }); showToast('Blueprint scale set'); }
+    setCalib(null);
+    setTool('select');
+  };
 
   // --- SYMBOL LIBRARY ---
   const symbolCategories = [...new Set(symbols.map(s => s.category))];
-  const countPlaced = (id) => Object.values(floorData).reduce((n, els) => n + (Array.isArray(els) ? els.filter(el => el.type === 'device' && el.symbolId === id).length : 0), 0);
+  const countPlaced = (id) => plans.reduce((n, p) => n + elementsOf(p).filter(el => el.type === 'device' && el.symbolId === id).length, 0);
   const saveSymbol = (sym, isNew) => {
     setSymbols(list => (isNew ? [...list, sym] : list.map(s => (s.id === sym.id ? sym : s))));
     // Symbols already on a plan follow the change.
-    if (!isNew) setFloorData(fd => Object.fromEntries(Object.entries(fd).map(([floor, els]) => [floor, Array.isArray(els) ? els.map(el => (el.type === 'device' && el.symbolId === sym.id ? { ...el, ...deviceFromSymbol(sym) } : el)) : els])));
+    if (!isNew) setPlans(list => list.map(p => ({ ...p, floors: Object.fromEntries(Object.entries(p.floors).map(([floor, els]) => [floor, Array.isArray(els) ? els.map(el => (el.type === 'device' && el.symbolId === sym.id ? { ...el, ...deviceFromSymbol(sym) } : el)) : els])) })));
     if (selectedSymbol?.id === sym.id) setSelectedSymbol(sym);
     setSymbolForm(null);
     showToast(isNew ? 'Symbol added to the library' : 'Symbol saved');
@@ -356,11 +453,14 @@ export default function SparkswerksBusinessSuite() {
     const { x, y } = getPoint(e);
     const sx = Math.round(x / GRID_SIZE) * GRID_SIZE;
     const sy = Math.round(y / GRID_SIZE) * GRID_SIZE;
+    // Blueprint tools work on exact points, not the grid.
+    if (tool === 'bpscale') { setCalib(c => (!c || c.p2 ? { p1: { x, y } } : { ...c, p2: { x, y } })); return; }
+    if (tool === 'bpmove') { if (blueprint) setMovingBlueprint({ dx: x - blueprint.x, dy: y - blueprint.y }); return; }
     if (tool === 'wall') setDrawingWall({ x1: sx, y1: sy, x2: sx, y2: sy });
     else if (tool === 'wire') setDrawingWire({ x1: sx, y1: sy, x2: sx, y2: sy, wireType });
     else if (tool === 'device' && selectedSymbol) {
       // Symbols snap to half a foot so they can sit beside a wall as well as on it.
-      const newEl = { ...deviceFromSymbol(selectedSymbol), id: uid('el'), type: 'device', x: snapHalf(x), y: snapHalf(y), rotation: 0 };
+      const newEl = { ...deviceFromSymbol(selectedSymbol), id: uid('el'), type: 'device', x: snapHalf(x), y: snapHalf(y), rotation: 0, mark: plan.marking };
       updateElements(prev => [...prev, newEl]); setSelectedElementId(newEl.id);
     } else if (tool === 'select') {
       const els = floorData[activeFloor];
@@ -375,6 +475,11 @@ export default function SparkswerksBusinessSuite() {
   };
 
   const handleMove = (e) => {
+    if (movingBlueprint) {
+      const { x, y } = getPoint(e);
+      patchBlueprint({ x: Math.round(x - movingBlueprint.dx), y: Math.round(y - movingBlueprint.dy) });
+      return;
+    }
     if (dragging) {
       const { x, y } = getPoint(e);
       const nx = snapHalf(x - dragging.dx), ny = snapHalf(y - dragging.dy);
@@ -390,10 +495,11 @@ export default function SparkswerksBusinessSuite() {
   };
 
   const handleEnd = () => {
+    if (movingBlueprint) { setMovingBlueprint(null); return; }
     if (dragging) { setDragging(null); return; }
     if (isPanning) { setIsPanning(false); return; }
-    if (drawingWall) { if (drawingWall.x1 !== drawingWall.x2 || drawingWall.y1 !== drawingWall.y2) updateElements(prev => [...prev, { ...drawingWall, id: Date.now().toString(), type: 'wall', width: 6 }]); setDrawingWall(null); } 
-    else if (drawingWire) { if (drawingWire.x1 !== drawingWire.x2 || drawingWire.y1 !== drawingWire.y2) updateElements(prev => [...prev, { ...drawingWire, id: Date.now().toString(), type: 'wire' }]); setDrawingWire(null); }
+    if (drawingWall) { if (drawingWall.x1 !== drawingWall.x2 || drawingWall.y1 !== drawingWall.y2) updateElements(prev => [...prev, { ...drawingWall, id: Date.now().toString(), type: 'wall', width: 6, mark: plan.marking }]); setDrawingWall(null); } 
+    else if (drawingWire) { if (drawingWire.x1 !== drawingWire.x2 || drawingWire.y1 !== drawingWire.y2) updateElements(prev => [...prev, { ...drawingWire, id: Date.now().toString(), type: 'wire', mark: plan.marking }]); setDrawingWire(null); }
   };
 
   // --- OPERATIONS HELPERS (CONTRACTS) ---
@@ -489,6 +595,10 @@ export default function SparkswerksBusinessSuite() {
     invoiceWorksheet: (worksheet) => { setIncoming({ worksheet }); openFinancials('invoices'); },
     openInvoice: (openInvoiceId) => { setIncoming({ openInvoiceId }); openFinancials('invoices'); },
     docs: { list: documentsFor, add: requestUpload, open: viewDocument },
+    // Each home's own plans, and a blueprint's picture once it has loaded (the Home Files record redraws then).
+    plansFor: (clientId) => plansFor(plans, clientId),
+    blueprintUrl: (fileId) => blueprintUrlNow(fileId, () => window.__homeShare && window.__homeShare.refresh && window.__homeShare.refresh()),
+    markColors: MARK,
   };
   const openSuite = (view, tab) => window.__suite && window.__suite.open(view, tab);
   const openHomeFiles = () => window.__homeShare && window.__homeShare.open();
@@ -831,7 +941,15 @@ export default function SparkswerksBusinessSuite() {
   );
 
   const renderPlanner = () => (
-      <div className="flex flex-col sm:flex-row flex-1 overflow-hidden relative h-full">
+      <div className="flex flex-col h-full overflow-hidden">
+      <PlannerBar
+          plans={plans} plan={plan} clients={clients} floor={activeFloor} setFloor={changeFloor}
+          onSelect={selectPlan} onNew={() => setPlanForm({ plan: null })} onDetails={() => setPlanForm({ plan })}
+          onMarking={(m) => patchPlan(p => ({ ...p, marking: m }))}
+          hasBlueprint={!!blueprint}
+          onBlueprint={() => (blueprint ? setShowBlueprintPanel(v => !v) : setBlueprintUpload({ replacing: false }))}
+      />
+      <div className="flex flex-col sm:flex-row flex-1 min-h-0 overflow-hidden relative">
         {/* Left Sidebar (Tools) */}
         <aside className="shrink-0 sm:w-16 bg-white border-b sm:border-b-0 sm:border-r border-gray-200 flex sm:flex-col items-center px-3 py-1 sm:px-0 sm:py-4 gap-2 sm:gap-4 z-20 shadow-sm [&_button]:p-2 sm:[&_button]:p-3">
           <button onClick={() => { setTool('select'); setSelectedSymbol(null); }} className={`p-3 rounded-xl transition ${tool === 'select' ? 'bg-blue-100 text-blue-600 shadow-inner' : 'hover:bg-gray-100 text-gray-500'}`} title="Select"><MousePointer size={24} /></button>
@@ -840,6 +958,7 @@ export default function SparkswerksBusinessSuite() {
           <div className="w-px h-8 sm:w-8 sm:h-px bg-gray-200 sm:my-2"></div>
           {selectedElementId && (
             <div className="flex sm:flex-col gap-2">
+               {selectedElement && <button onClick={toggleMark} className="p-3 bg-gray-50 hover:bg-gray-200 rounded-xl" data-testid="toggle-mark" title={markOf(selectedElement) === 'change' ? 'Mark as original (black)' : 'Mark as a correction or add-on (red)'} aria-label={markOf(selectedElement) === 'change' ? 'Mark as original (black)' : 'Mark as a correction or add-on (red)'}><span className="block w-5 h-5 rounded-full ring-2 ring-white outline outline-1 outline-slate-300" style={{ background: MARK[markOf(selectedElement) === 'change' ? 'original' : 'change'] }} /></button>}
                {selectedElement?.type === 'device' && <button onClick={rotateSelected} className="p-3 bg-gray-50 text-gray-700 hover:bg-gray-200 rounded-xl" title="Rotate" aria-label="Rotate selected symbol"><RotateCw size={20} /></button>}
                <button onClick={deleteSelected} className="p-3 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl" title="Delete" aria-label="Delete selected item"><Trash2 size={20} /></button>
             </div>
@@ -854,6 +973,18 @@ export default function SparkswerksBusinessSuite() {
             <Ruler position="right" pan={pan} scale={scale} size={canvasSize} />
             <div className="absolute top-0 left-0 w-6 h-6 bg-white border-b border-r border-gray-200 z-20"></div>
             <div className="absolute top-8 left-8 bg-black/50 text-white px-3 py-1 rounded-full text-xs font-bold pointer-events-none z-10 backdrop-blur-sm">{FLOORS.find(f => f.id === activeFloor)?.label}</div>
+            <PlanLegend counts={markCounts(floorData[activeFloor])} />
+            {showBlueprintPanel && blueprint && (
+                <BlueprintPanel
+                    blueprint={blueprint} missing={blueprintSrc === ''} mode={tool} setMode={setPlannerMode}
+                    onPatch={patchBlueprint}
+                    onResize={(factor) => patchBlueprint({ scale: blueprint.scale * factor })}
+                    onFit={() => fitView(blueprintBox(blueprint))}
+                    onReplace={() => setBlueprintUpload({ replacing: true })}
+                    onRemove={removeBlueprint}
+                    onClose={() => { setShowBlueprintPanel(false); if (tool === 'bpscale' || tool === 'bpmove') setPlannerMode('select'); }}
+                />
+            )}
 
             <svg 
                 ref={canvasRef}
@@ -867,26 +998,35 @@ export default function SparkswerksBusinessSuite() {
                 <rect width="100%" height="100%" fill="url(#grid)" />
                 <g transform={`translate(${pan.x},${pan.y}) scale(${scale})`}>
                     <rect x={0} y={0} width={SHEET_WIDTH * PIXELS_PER_FOOT} height={SHEET_HEIGHT * PIXELS_PER_FOOT} fill="none" stroke="#EF4444" strokeWidth={2 / scale} strokeDasharray="20,10" opacity={0.3} />
-                    {floorData[activeFloor].filter(e => e.type === 'wall').map(w => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke="#374151" strokeWidth={w.width} strokeLinecap="square" className={selectedElementId === w.id ? "opacity-60" : ""} />)}
-                    {floorData[activeFloor].filter(e => e.type === 'wire').map(w => <line key={w.id} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={w.wireType.color} strokeWidth={w.wireType.width} strokeDasharray={w.wireType.dashed ? "8,4" : "none"} strokeLinecap="round" className={selectedElementId === w.id ? "opacity-50" : ""} />)}
-                    {drawingWall && <line x1={drawingWall.x1} y1={drawingWall.y1} x2={drawingWall.x2} y2={drawingWall.y2} stroke="#374151" strokeWidth={6} opacity="0.5" />}
-                    {drawingWire && <line x1={drawingWire.x1} y1={drawingWire.y1} x2={drawingWire.x2} y2={drawingWire.y2} stroke={drawingWire.wireType.color} strokeWidth={drawingWire.wireType.width} opacity="0.6" />}
+                    {/* The blueprint lies under everything drawn. */}
+                    {blueprint && !blueprint.hidden && blueprintSrc && <image data-testid="blueprint-image" href={blueprintSrc} x={blueprint.x} y={blueprint.y} width={blueprint.w * blueprint.scale} height={blueprint.h * blueprint.scale} opacity={blueprint.opacity} preserveAspectRatio="none" style={{ pointerEvents: 'none' }} />}
+                    {blueprint && tool === 'bpmove' && <rect x={blueprint.x} y={blueprint.y} width={blueprint.w * blueprint.scale} height={blueprint.h * blueprint.scale} fill="none" stroke="#2563EB" strokeWidth={2 / scale} strokeDasharray={`${8 / scale},${5 / scale}`} style={{ pointerEvents: 'none' }} />}
+                    {floorData[activeFloor].filter(e => e.type === 'wall').map(w => <line key={w.id} data-wall={w.id} data-mark={markOf(w)} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={elementColor(w, plan.colorMode, '#374151')} strokeWidth={w.width} strokeLinecap="square" className={selectedElementId === w.id ? "opacity-60" : ""} />)}
+                    {floorData[activeFloor].filter(e => e.type === 'wire').map(w => <line key={w.id} data-wire={w.id} data-mark={markOf(w)} x1={w.x1} y1={w.y1} x2={w.x2} y2={w.y2} stroke={elementColor(w, plan.colorMode, w.wireType.color)} strokeWidth={w.wireType.width} strokeDasharray={w.wireType.dashed ? "8,4" : "none"} strokeLinecap="round" className={selectedElementId === w.id ? "opacity-50" : ""} />)}
+                    {drawingWall && <line x1={drawingWall.x1} y1={drawingWall.y1} x2={drawingWall.x2} y2={drawingWall.y2} stroke={elementColor({ mark: plan.marking }, plan.colorMode, '#374151')} strokeWidth={6} opacity="0.5" />}
+                    {drawingWire && <line x1={drawingWire.x1} y1={drawingWire.y1} x2={drawingWire.x2} y2={drawingWire.y2} stroke={elementColor({ mark: plan.marking }, plan.colorMode, drawingWire.wireType.color)} strokeWidth={drawingWire.wireType.width} opacity="0.6" />}
                     {floorData[activeFloor].filter(e => e.type === 'device').map(d => (
-                        <g key={d.id} transform={`translate(${d.x},${d.y})`} data-device={d.symbolId || 'custom'}>
+                        <g key={d.id} transform={`translate(${d.x},${d.y})`} data-device={d.symbolId || 'custom'} data-mark={markOf(d)}>
                             <title>{d.label}</title>
                             {selectedElementId === d.id && <circle r={hitRadius(d) + 9} fill="none" stroke="#3B82F6" strokeWidth="2" strokeDasharray="4,2" />}
-                            <SymbolGlyph symbol={d} rotation={d.rotation || 0} />
+                            <SymbolGlyph symbol={{ ...d, color: elementColor(d, plan.colorMode, d.color) }} rotation={d.rotation || 0} />
                         </g>
                     ))}
+                    {tool === 'bpscale' && calib && (
+                        <g style={{ pointerEvents: 'none' }} data-testid="scale-points">
+                            {calib.p2 && <line x1={calib.p1.x} y1={calib.p1.y} x2={calib.p2.x} y2={calib.p2.y} stroke="#2563EB" strokeWidth={2 / scale} strokeDasharray={`${6 / scale},${4 / scale}`} />}
+                            {[calib.p1, calib.p2].filter(Boolean).map((pt, i) => <circle key={i} cx={pt.x} cy={pt.y} r={6 / scale} fill="#2563EB" stroke="#fff" strokeWidth={2 / scale} />)}
+                        </g>
+                    )}
                 </g>
             </svg>
             
             <div className="absolute bottom-0 left-0 right-0 h-8 bg-white border-t border-gray-200 flex items-center px-4 justify-between text-xs text-gray-500 z-20">
-                <span className="truncate" data-testid="planner-status">{tool === 'device' && selectedSymbol ? `Placing: ${selectedSymbol.name}. Click the plan to place it.` : selectedElement?.type === 'device' ? `Selected: ${selectedElement.label}. Drag to move, R to rotate, Delete to remove.` : selectedElement ? 'Selected. Press Delete to remove it.' : 'Drag empty space to pan. Pick a symbol on the right to place it.'}</span>
+                <span className="truncate" data-testid="planner-status">{tool === 'bpscale' ? (calib?.p1 && !calib.p2 ? 'Now tap the second point.' : 'Tap the first of two points a known distance apart.') : tool === 'bpmove' ? 'Drag the blueprint into place.' : tool === 'device' && selectedSymbol ? `Placing: ${selectedSymbol.name}, ${plan.marking === 'change' ? 'in red as a correction or add-on' : 'in black as original'}. Click the plan to place it.` : selectedElement?.type === 'device' ? `Selected: ${selectedElement.label}. Drag to move, R to rotate, Delete to remove.` : selectedElement ? 'Selected. Press Delete to remove it.' : 'Drag empty space to pan. Pick a symbol on the right to place it.'}</span>
                 <div className="shrink-0 flex items-center gap-2 pl-2">
-                    <button onClick={() => setScale(s => Math.max(0.2, s - 0.1))}><ZoomOut size={14} /></button>
+                    <button onClick={() => setScale(s => Math.max(0.1, Math.round((s - 0.1) * 100) / 100))}><ZoomOut size={14} /></button>
                     <span>{Math.round(scale * 100)}%</span>
-                    <button onClick={() => setScale(s => Math.min(3, s + 0.1))}><ZoomIn size={14} /></button>
+                    <button onClick={() => setScale(s => Math.min(3, Math.round((s + 0.1) * 100) / 100))}><ZoomIn size={14} /></button>
                 </div>
             </div>
         </main>
@@ -896,6 +1036,7 @@ export default function SparkswerksBusinessSuite() {
             onPick={(sym) => { setTool('device'); setSelectedSymbol(sym); setSelectedElementId(null); }}
             onEdit={(sym) => setSymbolForm({ symbol: sym })} onNew={() => setSymbolForm({ symbol: null })}
             editMode={symbolEditMode} setEditMode={setSymbolEditMode}
+            tint={symbolEditMode ? null : plan.marking === 'change' || plan.colorMode === 'redline' ? MARK[plan.marking] : null}
             onRestore={restoreStandardSymbols} onReset={() => setConfirmSymbolReset(true)}
         />
         {symbolForm && (
@@ -918,6 +1059,18 @@ export default function SparkswerksBusinessSuite() {
                 onConfirm={() => { setSymbols(DEFAULT_SYMBOLS); setSelectedSymbol(null); setTool('select'); setConfirmSymbolReset(false); showToast('Symbol library reset to standard'); }}
             />
         )}
+      </div>
+        {planForm && (
+            <PlanDetails
+                key={planForm.plan ? planForm.plan.id : 'new'}
+                plan={planForm.plan} plans={plans} clients={clients} defaultClientId={planForm.plan ? '' : plan.clientId}
+                onSave={savePlanDetails} onDelete={planForm.plan ? deletePlan : undefined} onClose={() => setPlanForm(null)}
+            />
+        )}
+        {blueprintUpload && (
+            <BlueprintUpload plan={plan} floor={activeFloor} clients={clients} replacing={blueprintUpload.replacing} onSave={saveBlueprint} onClose={() => setBlueprintUpload(null)} />
+        )}
+        {calib?.p2 && <ScaleWindow currentFeet={Math.hypot(calib.p2.x - calib.p1.x, calib.p2.y - calib.p1.y) / PIXELS_PER_FOOT} onApply={applyScale} onClose={() => setCalib(null)} />}
       </div>
   );
 
@@ -969,6 +1122,8 @@ export default function SparkswerksBusinessSuite() {
                   incoming={incoming} onIncomingDone={() => setIncoming(null)}
                   onOpenInspection={(clientId) => { startInspection(clientId); setOperationsView('inspections'); setCurrentView('operations'); }}
                   hasInspection={(clientId) => !!latestInspection(inspectionLog, clientId)}
+                  onOpenPlan={openPlanFor}
+                  planCount={(clientId) => plansFor(plans, clientId).length}
               />
           )}
           {currentView === 'operations' && renderOperations()}

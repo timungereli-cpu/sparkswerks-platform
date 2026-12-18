@@ -3,8 +3,9 @@ import { Pencil, Plus, Search } from 'lucide-react';
 import { SymbolPreview } from './symbols.jsx';
 
 // The planner's symbol library: search it, pick a symbol to place, or switch to
-// edit mode to change one. On phones it is a strip along the bottom.
-export default function SymbolLibrary({ symbols, selectedId, placing, onPick, onEdit, onNew, editMode, setEditMode, onRestore, onReset }) {
+// edit mode to change one. On phones it is a strip along the bottom. `tint`
+// draws every symbol in one colour: the colour new symbols will be placed in.
+export default function SymbolLibrary({ symbols, selectedId, placing, onPick, onEdit, onNew, editMode, setEditMode, onRestore, onReset, tint = null }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
 
@@ -26,7 +27,7 @@ export default function SymbolLibrary({ symbols, selectedId, placing, onPick, on
         data-symbol={s.id}
         className={`relative shrink-0 w-[76px] sm:w-auto flex flex-col items-center gap-0.5 px-1 py-1.5 rounded-lg border transition ${active ? 'bg-blue-50 border-blue-400' : 'border-transparent hover:border-blue-200 hover:bg-blue-50'} ${editMode ? 'border-dashed !border-amber-300 bg-amber-50/40' : ''}`}
       >
-        <SymbolPreview symbol={s} size={40} zoom={1.15} />
+        <SymbolPreview symbol={tint ? { ...s, color: tint } : s} size={40} zoom={1.15} />
         <span className="text-[10px] leading-tight text-slate-600 text-center w-full line-clamp-2 min-h-[24px]">{s.name}</span>
         {editMode && <Pencil size={11} className="absolute top-1 right-1 text-amber-600" aria-hidden="true" />}
       </button>

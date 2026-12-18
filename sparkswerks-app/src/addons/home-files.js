@@ -69,34 +69,47 @@ function docsFor(list,c){return(Array.isArray(list)?list:[]).filter(function(d){
 function total(d){var f=app().calc;try{if(typeof f==='function')return f(d)}catch(e){}var t=(d.lines||[]).reduce(function(a,l){return a+(Number(l.qty)||0)*(Number(l.rate)||0)},0);return{total:t,balance:t,paid:0}}
 
 /* ---------- section renderers (what a recipient sees) ---------- */
-function planSvg(els){
+/* Black is what the plan showed originally; red is a correction or add-on. */
+function markColor(e){var m=app().markColors||{original:'#111827',change:'#DC2626'};return e&&e.mark==='change'?m.change:m.original}
+function planSvg(els,bp){
   var xs=[],ys=[];
   els.forEach(function(e){if(e.type==='device'){xs.push(e.x);ys.push(e.y)}else{xs.push(e.x1,e.x2);ys.push(e.y1,e.y2)}});
+  var src=bp&&!bp.hidden&&typeof app().blueprintUrl==='function'?app().blueprintUrl(bp.fileId):'';
+  if(src){xs.push(bp.x,bp.x+bp.w*bp.scale);ys.push(bp.y,bp.y+bp.h*bp.scale)}
   if(!xs.length)return'';
   var pad=30,x0=Math.min.apply(null,xs)-pad,y0=Math.min.apply(null,ys)-pad,w=Math.max.apply(null,xs)-x0+pad,h=Math.max.apply(null,ys)-y0+pad;
   var out='<svg class="hs-plan" viewBox="'+[x0,y0,Math.max(w,60),Math.max(h,60)].join(' ')+'" role="img" aria-label="Floor plan">';
+  if(src)out+='<image href="'+esc(src)+'" x="'+(+bp.x)+'" y="'+(+bp.y)+'" width="'+(bp.w*bp.scale)+'" height="'+(bp.h*bp.scale)+'" opacity="'+(+bp.opacity||0.6)+'" preserveAspectRatio="none"/>';
   els.forEach(function(e){
-    if(e.type==='wall')out+='<line x1="'+(+e.x1)+'" y1="'+(+e.y1)+'" x2="'+(+e.x2)+'" y2="'+(+e.y2)+'" stroke="#1e293b" stroke-width="'+(+e.width||6)+'" stroke-linecap="square"/>';
+    if(e.type==='wall')out+='<line x1="'+(+e.x1)+'" y1="'+(+e.y1)+'" x2="'+(+e.x2)+'" y2="'+(+e.y2)+'" stroke="'+markColor(e)+'" stroke-width="'+(+e.width||6)+'" stroke-linecap="square"/>';
   });
   els.forEach(function(e){
-    if(e.type==='wire'){var t=e.wireType||{};out+='<line x1="'+(+e.x1)+'" y1="'+(+e.y1)+'" x2="'+(+e.x2)+'" y2="'+(+e.y2)+'" stroke="'+esc(t.color||'#9CA3AF')+'" stroke-width="'+(+t.width||2)+'"'+(t.dashed?' stroke-dasharray="6 4"':'')+'/>'}
+    if(e.type==='wire'){var t=e.wireType||{};out+='<line x1="'+(+e.x1)+'" y1="'+(+e.y1)+'" x2="'+(+e.x2)+'" y2="'+(+e.y2)+'" stroke="'+markColor(e)+'" stroke-width="'+(+t.width||2)+'"'+(t.dashed?' stroke-dasharray="6 4"':'')+'/>'}
   });
   els.forEach(function(e){
-    if(e.type==='device')out+='<g><title>'+esc(e.label||'Device')+'</title><circle cx="'+(+e.x)+'" cy="'+(+e.y)+'" r="11" fill="#fff" stroke="'+esc(e.color||'#2563EB')+'" stroke-width="2"/><text x="'+(+e.x)+'" y="'+((+e.y)+4)+'" font-size="11" text-anchor="middle">'+esc(e.icon||'')+'</text></g>';
+    if(e.type==='device'){var k=markColor(e);out+='<g data-mark="'+(e.mark==='change'?'change':'original')+'"><title>'+esc(e.label||'Device')+'</title><circle cx="'+(+e.x)+'" cy="'+(+e.y)+'" r="11" fill="#fff" stroke="'+k+'" stroke-width="2"/><text x="'+(+e.x)+'" y="'+((+e.y)+4)+'" font-size="11" text-anchor="middle" fill="'+k+'">'+esc(e.icon||'')+'</text></g>'}
   });
   return out+'</svg>';
 }
 var FLOORS=[['basement','Basement'],['main','Main floor'],['second','Second floor'],['third','Third floor'],['attic','Attic']];
-function renderPlan(){
-  var f=app().floors||{},html='';
-  FLOORS.forEach(function(p){
-    var els=Array.isArray(f[p[0]])?f[p[0]]:[];
-    if(!els.length)return;
-    var dev={};els.forEach(function(e){if(e.type==='device'){var k=e.label||'Device';dev[k]=(dev[k]||0)+1}});
-    var list=Object.keys(dev).map(function(k){return'<span class="hs-chip">'+dev[k]+' × '+esc(k)+'</span>'}).join('');
-    html+='<div class="hs-sub"><h4>'+p[1]+'</h4>'+planSvg(els)+(list?'<div class="hs-chips">'+list+'</div>':'')+'</div>';
+/* A home's own plans: the ones linked to it in the planner. */
+function plansOf(c){var f=app().plansFor;return c&&typeof f==='function'?f(c.id)||[]:[]}
+function renderPlan(c){
+  var plans=plansOf(c),html='';
+  plans.forEach(function(plan){
+    var f=plan.floors||{},b=plan.blueprints||{},part='',changes=0;
+    FLOORS.forEach(function(p){
+      var els=Array.isArray(f[p[0]])?f[p[0]]:[],bp=b[p[0]];
+      if(!els.length&&!bp)return;
+      var dev={};
+      els.forEach(function(e){if(e.type==='device'){var k=e.label||'Device';dev[k]=dev[k]||{n:0,red:0};dev[k].n++;if(e.mark==='change'){dev[k].red++;changes++}}});
+      var list=Object.keys(dev).map(function(k){return'<span class="hs-chip">'+dev[k].n+' \u00d7 '+esc(k)+(dev[k].red?' <b class="hs-red">('+dev[k].red+' corrected or added)</b>':'')+'</span>'}).join('');
+      part+='<div class="hs-sub"><h4>'+p[1]+(bp?' <span class="hs-dim">\u00b7 over '+esc(bp.name||'blueprint')+'</span>':'')+'</h4>'+planSvg(els,bp)+(list?'<div class="hs-chips">'+list+'</div>':'')+'</div>';
+    });
+    if(!part)return;
+    html+=(plans.length>1?'<h4 class="hs-plan-name">'+esc(plan.name||'Plan')+'</h4>':'')+'<p class="hs-dim hs-plan-key"><span class="hs-dot" style="background:'+markColor({})+'"></span> Original <span class="hs-dot" style="background:'+markColor({mark:'change'})+'"></span> Correction or add-on'+(changes?' ('+changes+')':'')+'</p>'+part;
   });
-  return html||empty('No floor plan has been drawn yet.');
+  return html||empty('No plan is linked to this home yet. In the Planner, open the plan\u2019s details and choose this customer.');
 }
 var DEV={receptacles:'Receptacles',switch1p:'Single-pole switches',switch3w:'3-way switches',switch4w:'4-way switches',smoke:'Smoke alarms',co:'CO alarms'};
 /* Each home shows its own inspection, not whichever one happens to be open. */
@@ -168,7 +181,7 @@ function vFiles(c){
 function empty(t){return'<p class="hs-empty">'+t+'</p>'}
 function renderSection(id,c){
   if(id==='documents')return renderFiles(c);
-  if(id==='plan')return renderPlan();
+  if(id==='plan')return renderPlan(c);
   if(id==='rooms')return renderRooms(c);
   if(id==='panels')return renderPanels(c);
   if(id==='equipment')return renderEquipment(c);

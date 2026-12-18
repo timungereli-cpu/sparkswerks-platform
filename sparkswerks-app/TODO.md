@@ -45,6 +45,22 @@ work, in the order I would build it.
       from), letters, colour and size. Duplicate, delete, restore missing
       standard symbols, or reset the library. Editing a symbol updates the
       ones already on plans.
+- [x] **Plans belong to a customer or contractor.** Any number of plans,
+      each with a name and the customer or contractor it is for (a customer's
+      contractor is shown with it). Start or open one from the client's
+      record. A drawing saved before this is kept as "Plan 1". See
+      `src/planner/plans.js`.
+- [x] **Blueprint upload.** A PDF sheet (any page) or a picture goes under a
+      floor as a guide to draw over. Fade, hide, move and resize it, and set
+      its true scale by marking two points a known distance apart. The
+      original file can be filed on the customer's record under Plans /
+      drawings. Stored on the device with the other files.
+- [x] **Black for original, red for corrections and add-ons.** A switch on
+      the planner bar sets what new symbols, walls and wires are drawn as; a
+      placed item can be switched either way; a key counts each on the floor.
+      Symbol colours remain available as a per-plan option.
+- [x] Floors can now be switched (the app kept five floors but had no way to
+      change between them).
 - [x] Rotate and Delete now work, from the buttons and the keyboard (R and
       Delete).
 - [x] Placed symbols can be dragged to a new spot.
@@ -130,9 +146,20 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
       and equipment instead of one shared set.
 - [x] The room list a new inspection starts with is editable in Settings >
       Lists.
-- [ ] One inspection per customer. There is no history of dated inspections
-      yet, so a repeat visit edits the same record.
-- [ ] The floor plan is still one shared drawing, not one per customer.
+- [x] **Inspection history.** Each customer keeps dated inspections. A new
+      visit can start blank or from the latest one (counts carried forward,
+      torque checks reset to "Not checked"). The report says which visit it
+      is.
+- [x] **Quantity totals on the report.** Devices, controls and fixtures that
+      match on every field are added up across rooms, with a grand total.
+- [x] The floor plan is one per customer (see Planner above), and the home
+      record in Home Files shows that home's own plan.
+- [ ] Blueprints and plans are stored on this device only. A PDF is kept as a
+      picture of the chosen page (up to 3,200 pixels on the long side), so
+      very fine print on a large sheet may be soft when zoomed far in.
+- [ ] No printed or PDF copy of a marked-up plan yet.
+- [ ] The Home Files plan draws symbols as simple circles with letters, not
+      the full plan symbols.
 
 ### Worksheets and editable menus (done)
 
@@ -244,8 +271,8 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
 - [ ] **Fuller planner:** undo and redo, doors and windows, room labels, wall
       dimensions, a complete standard symbol set grouped by category, circuit
       numbers on devices, and export to PDF.
-- [ ] **Trace over a drawing.** Upload a floor plan image or PDF and draw on
-      top of it at scale.
+- [x] **Trace over a drawing.** Upload a floor plan image or PDF and draw on
+      top of it at scale (see Planner above).
 - [ ] **Panel schedules** generated from the plan and the audit, printable as
       a directory card for the panel door.
 - [ ] **Inspection findings.** Pass, fail or needs attention on each item,

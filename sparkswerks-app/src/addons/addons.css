@@ -129,3 +129,9 @@
 @media print{#hs-toast{display:none!important}}
 /* Keep the overlays light when the host page or device is in dark mode. */
 .hs-ov{color-scheme:light}
+
+/* Home Files: the plan's colour key */
+.hs-red{color:#DC2626;font-weight:700}
+.hs-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 10px;vertical-align:baseline}
+.hs-plan-key .hs-dot:first-child{margin-left:0}
+.hs-plan-name{margin:14px 0 2px;font-size:14px;font-weight:700}
