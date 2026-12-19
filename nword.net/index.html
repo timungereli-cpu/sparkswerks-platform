@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nword.net</title>
+<meta name="claude:search" content="Nword.net is a joke website: a deadpan registry of harmless words that begin with the letter N, such as nachos, nap and nevertheless. Visitors press a button to say a random N-word, read the N-word of the day, paste text into an N-word detector, and issue themselves a permit for one word. It looks like a dictionary page with a loud yellow banner and highlighter marks. A comedy landing page, parody dictionary, wholesome bait and switch.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=IBM+Plex+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one page of a dictionary that only has the letter N. Left-aligned
+     columns on a 1120px measure, one loud highlighter-yellow band at the top,
+     plain paper below, ink rules and guide words between sections. Single theme
+     by choice: the yellow is the whole joke. */
+  --paper: #f5f5ee;
+  --ink: #15140f;
+  --hi: #ffdf1c;
+  --hi-deep: #f1cc00;
+  --stamp: #cf2a33;
+  --muted: #5e5c50;
+  --display: "Abril Fatface", "Bodoni 72", Didot, Georgia, serif;
+  --body: "Source Serif 4", "Iowan Old Style", Georgia, serif;
+  --label: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --measure: 1120px;
+  --gutter: clamp(16px, 4vw, 40px);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 1.125rem;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+}
+h1, h2, h3, p, dl, dd, ul, ol { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1; text-wrap: balance; }
+a { color: inherit; }
+img { max-width: 100%; }
+
+.wrap { max-width: var(--measure); margin: 0 auto; padding: 0 var(--gutter); }
+.label {
+  font-family: var(--label);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Every N-word in body text gets the highlighter. */
+mark.n { background: var(--hi); color: inherit; padding: 0 0.14em; border-radius: 2px; }
+.hero mark.n { background: var(--paper); }
+.foot mark.n { background: var(--hi); color: var(--ink); }
+
+:focus-visible { outline: 3px solid var(--stamp); outline-offset: 3px; }
+
+.btn {
+  font-family: var(--label);
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.95em 1.4em;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--hi);
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.btn:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--stamp); }
+.btn:active { transform: none; box-shadow: none; }
+.btn.quiet { background: transparent; color: var(--ink); }
+.btn.big { font-size: 1rem; padding: 1.05em 1.7em; }
+
+/* ── Masthead ───────────────────────────────────────────── */
+.mast { background: var(--hi); border-bottom: 2px solid var(--ink); }
+.mast .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 28px; padding-top: 14px; padding-bottom: 12px; }
+.wordmark { font-family: var(--display); font-size: 1.6rem; text-decoration: none; line-height: 1; }
+.wordmark b { font-weight: 400; background: var(--ink); color: var(--hi); padding: 0 0.12em 0.04em; margin-right: 0.04em; }
+.mast nav { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.mast nav a { text-decoration: none; border-bottom: 2px solid transparent; padding-bottom: 1px; }
+.mast nav a:hover { border-bottom-color: var(--ink); }
+
+/* ── Alphabet strip: 26 letters, one open ───────────────── */
+.alpha { background: var(--ink); color: var(--paper); }
+.alpha .wrap { padding-top: 8px; padding-bottom: 8px; display: grid; gap: 6px; }
+.alpha ol { display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); gap: 2px; }
+.alpha button {
+  width: 100%;
+  font-family: var(--label);
+  font-size: 0.8125rem;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: #8d8b7e;
+  cursor: pointer;
+}
+.alpha button:hover { color: var(--paper); text-decoration: line-through; }
+.alpha button[aria-current] { background: var(--hi); color: var(--ink); font-weight: 600; }
+.alpha button[aria-current]:hover { text-decoration: none; }
+.alpha p { font-family: var(--label); font-size: 0.75rem; letter-spacing: 0.04em; color: #c9c7b8; min-height: 1.5em; }
+
+/* ── Hero ───────────────────────────────────────────────── */
+.hero { background: var(--hi); border-bottom: 2px solid var(--ink); position: relative; overflow: hidden; }
+.hero .giant {
+  position: absolute;
+  right: -0.06em;
+  bottom: -0.3em;
+  font-family: var(--display);
+  font-size: clamp(20rem, 52vw, 44rem);
+  line-height: 1;
+  color: var(--hi-deep);
+  pointer-events: none;
+  user-select: none;
+}
+.hero .wrap {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(28px, 5vw, 64px);
+  align-items: center;
+  padding-top: clamp(36px, 7vw, 84px);
+  padding-bottom: clamp(40px, 7vw, 88px);
+}
+.pitch { display: grid; gap: 22px; justify-items: start; }
+.pitch h1 { font-size: clamp(3.4rem, 10.5vw, 8.4rem); letter-spacing: -0.015em; line-height: 0.92; }
+.pitch .lede { font-size: 1.3rem; line-height: 1.45; max-width: 30em; }
+.pitch .said { font-family: var(--label); font-size: 0.8125rem; min-height: 3em; max-width: 34em; }
+
+.slip {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 8px 8px 0 var(--ink);
+  padding: clamp(18px, 3vw, 30px);
+  display: grid;
+  gap: 12px;
+  transform: rotate(1.2deg);
+}
+.slip-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--ink); padding-bottom: 8px; }
+.headword { font-size: clamp(2.6rem, 6.4vw, 4.6rem); overflow-wrap: anywhere; }
+.pron { font-family: var(--label); font-size: 0.875rem; color: var(--muted); }
+.pron i { font-family: var(--body); font-size: 1rem; }
+.def { font-size: 1.2rem; line-height: 1.4; }
+.eg { font-style: italic; color: var(--muted); }
+.eg::before { content: "“"; }
+.eg::after { content: "”"; }
+.cleared { border-top: 1px solid var(--ink); padding-top: 10px; }
+.slip.thunk { animation: thunk 260ms cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes thunk { from { transform: rotate(1.2deg) scale(1.04); } to { transform: rotate(1.2deg) scale(1); } }
+
+/* ── Sections ───────────────────────────────────────────── */
+section.page { border-bottom: 2px solid var(--ink); padding: 0 0 clamp(44px, 7vw, 80px); }
+.guide {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ink);
+  margin-bottom: clamp(28px, 5vw, 52px);
+  color: var(--muted);
+}
+.cols { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: clamp(24px, 5vw, 64px); align-items: start; }
+.cols > header { display: grid; gap: 14px; }
+.cols h2 { font-size: clamp(2.1rem, 4.6vw, 3.3rem); }
+.cols > header p { max-width: 26em; }
+
+/* Word of the day */
+.wotd { display: grid; gap: 14px; }
+.wotd .headword { font-size: clamp(3.4rem, 11vw, 8rem); }
+.wotd .def { font-size: clamp(1.25rem, 2.4vw, 1.6rem); max-width: 26em; }
+.wotd .eg { font-size: 1.15rem; max-width: 34em; }
+
+/* Field guide */
+.guidegrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border: 2px solid var(--ink); }
+.guidegrid > div { padding: 18px; border-right: 1px solid var(--ink); display: grid; gap: 10px; align-content: start; }
+.guidegrid > div:last-child { border-right: 0; }
+.guidegrid h3 { font-family: var(--label); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.3; padding-bottom: 8px; border-bottom: 1px solid var(--ink); }
+.guidegrid li { font-size: 1.1rem; line-height: 1.3; padding: 3px 0; }
+.retire { margin-top: 36px; display: grid; gap: 14px; }
+.retire h3 { font-size: 1.7rem; }
+.retire > p { max-width: 34em; }
+.retire dl { display: grid; }
+.retire dl > div { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 4px 20px; padding: 10px 0; border-top: 1px solid var(--ink); }
+.retire dt { font-weight: 600; text-decoration: line-through; text-decoration-color: var(--stamp); text-decoration-thickness: 2px; }
+
+/* Detector */
+.detector { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.field { display: grid; gap: 8px; align-content: start; }
+textarea, input[type="text"] {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  padding: 12px 14px;
+}
+textarea { min-height: 12.5rem; resize: vertical; line-height: 1.45; }
+.readout { border: 2px solid var(--ink); background: var(--hi); padding: 18px; display: grid; gap: 12px; align-content: start; }
+.readout .count { font-family: var(--display); font-size: clamp(3.6rem, 9vw, 6rem); line-height: 0.9; font-variant-numeric: tabular-nums; }
+.readout .verdict { font-size: 1.15rem; line-height: 1.35; }
+.readout .found { display: flex; flex-wrap: wrap; gap: 6px; }
+.readout .found span { background: var(--paper); border: 1px solid var(--ink); padding: 1px 8px; font-size: 1rem; overflow-wrap: anywhere; }
+.readout .turned { color: var(--stamp); font-weight: 600; }
+
+/* Permit */
+.permitrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.permitform { display: grid; gap: 14px; justify-items: start; }
+.permitform .field { width: 100%; max-width: 26rem; }
+.permitform .status { font-family: var(--label); font-size: 0.8125rem; min-height: 1.5em; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.permit {
+  position: relative;
+  background: #fff;
+  border: 2px solid var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: -9px;
+  box-shadow: 8px 8px 0 var(--ink);
+  padding: clamp(24px, 4vw, 38px);
+  display: grid;
+  gap: 10px;
+  overflow: hidden;
+}
+.permit .toprow { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.permit h3 { font-size: clamp(1.7rem, 3.4vw, 2.3rem); }
+.permit .name { font-size: 1.5rem; font-weight: 600; border-bottom: 1px solid var(--ink); padding-bottom: 2px; overflow-wrap: anywhere; }
+.permit .word { font-family: var(--display); font-size: clamp(2.3rem, 5.6vw, 4.2rem); line-height: 1; text-transform: uppercase; overflow-wrap: anywhere; background: var(--hi); justify-self: start; padding: 0.06em 0.16em 0.1em; }
+.permit .fine { font-size: 0.9375rem; color: var(--muted); max-width: 30em; }
+.permit .sig { font-style: italic; margin-top: 6px; }
+.permit .approved {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  transform: rotate(-11deg);
+  border: 3px solid var(--stamp);
+  color: var(--stamp);
+  font-family: var(--label);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  padding: 6px 12px 5px;
+  text-align: center;
+  line-height: 1.25;
+  opacity: 0.88;
+}
+.permit .approved small { display: block; font-size: 0.625rem; letter-spacing: 0.08em; font-weight: 400; }
+
+/* Questions */
+.faq { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(24px, 4vw, 48px); }
+.faq > div { padding: 18px 0; border-top: 1px solid var(--ink); display: grid; gap: 8px; align-content: start; }
+.faq dt { font-family: var(--display); font-size: 1.45rem; line-height: 1.12; text-wrap: balance; }
+
+/* Footer */
+.foot { background: var(--ink); color: var(--paper); padding: clamp(32px, 6vw, 56px) 0; }
+.foot .wrap { display: grid; gap: 14px; }
+.foot .tally { font-family: var(--display); font-size: clamp(1.7rem, 4vw, 2.6rem); line-height: 1.1; color: var(--hi); }
+.foot p { max-width: 46em; }
+.foot .small { font-family: var(--label); font-size: 0.75rem; letter-spacing: 0.04em; color: #c9c7b8; }
+
+@media (max-width: 880px) {
+  .hero .wrap, .cols, .detector, .faq { grid-template-columns: minmax(0, 1fr); }
+  .guidegrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .guidegrid > div:nth-child(2) { border-right: 0; }
+  .guidegrid > div:nth-child(-n+2) { border-bottom: 1px solid var(--ink); }
+  .slip { transform: none; }
+  @keyframes thunk { from { transform: scale(1.03); } to { transform: scale(1); } }
+}
+@media (max-width: 640px) {
+  .alpha ol { grid-template-columns: repeat(13, minmax(0, 1fr)); }
+  .alpha button { padding: 8px 0; }
+  .retire dl > div { grid-template-columns: minmax(0, 1fr); }
+  .permit .approved { position: static; justify-self: start; margin-top: 8px; }
+}
+@media (max-width: 420px) {
+  .guidegrid { grid-template-columns: minmax(0, 1fr); }
+  .guidegrid > div { border-right: 0; border-bottom: 1px solid var(--ink); }
+  .guidegrid > div:last-child { border-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .btn { transition: none; }
+  .slip.thunk { animation: none; }
+}
+</style>
+</head>
+<body id="top">
+
+<header class="mast">
+  <div class="wrap">
+    <a class="wordmark" href="#top"><b>n</b>word.net</a>
+    <nav class="label" aria-label="Sections">
+      <a href="#today">Word of the day</a>
+      <a href="#field-guide">Field guide</a>
+      <a href="#detector">Detector</a>
+      <a href="#permit">Permit</a>
+      <a href="#questions">Questions</a>
+    </nav>
+  </div>
+</header>
+
+<div class="alpha">
+  <div class="wrap">
+    <ol id="alphabet" aria-label="Letters of the alphabet. Only N is open."></ol>
+    <p id="alpha-msg" aria-live="polite">Open: N. Closed: the other 25.</p>
+  </div>
+</div>
+
+<main>
+
+  <section class="hero" aria-labelledby="hero-h">
+    <div class="giant" aria-hidden="true">N</div>
+    <div class="wrap">
+      <div class="pitch">
+        <p class="label">The registry of words beginning with N · Open noon to nine</p>
+        <h1 id="hero-h">Say the N&#8209;word.</h1>
+        <p class="lede" data-hl>We keep thousands of them. Nachos. Nap. Nevertheless. Every one is safe to say at work, at church and in front of your grandmother.</p>
+        <button class="btn big" id="say-btn" type="button">Say an N-word</button>
+        <p class="said" id="said-line" aria-live="polite">You have said the N-word 0 times this visit. It's free.</p>
+      </div>
+
+      <article class="slip" id="slip" aria-live="polite" aria-label="Registry entry">
+        <div class="slip-top label">
+          <span id="slip-no">Entry N-001</span>
+          <span>nword.net / registry</span>
+        </div>
+        <h2 class="headword" id="slip-word">na·chos</h2>
+        <p class="pron"><span id="slip-pron">NAH-chohz</span> · <i id="slip-pos">noun, plural</i></p>
+        <p class="def" id="slip-def">A structural engineering project made of chips and cheese, abandoned the moment someone pulls the load-bearing chip.</p>
+        <p class="eg" id="slip-eg">Nobody ordered the nachos, and yet here we all are, eating the nachos.</p>
+        <p class="cleared label">Cleared for: grandmothers · HR · open mics · court</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="page" id="today" aria-labelledby="today-h">
+    <div class="wrap">
+      <div class="guide label"><span>new</span><span>noon</span></div>
+      <div class="cols">
+        <header>
+          <h2 id="today-h">N&#8209;word of the day</h2>
+          <p class="label" id="today-date">Today</p>
+          <p data-hl>A fresh one every midnight. Use it three times before dinner and it's yours.</p>
+        </header>
+        <div class="wotd">
+          <h3 class="headword" id="wotd-word">nev·er·the·less</h3>
+          <p class="pron"><span id="wotd-pron">nev-er-thuh-LESS</span> · <i id="wotd-pos">adverb</i></p>
+          <p class="def" id="wotd-def">Announces that you heard the counterargument and will be ignoring it.</p>
+          <p class="eg" id="wotd-eg">You make an excellent point. Nevertheless.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="field-guide" aria-labelledby="guide-h">
+    <div class="wrap">
+      <div class="guide label"><span>navigate</span><span>norms</span></div>
+      <div class="cols">
+        <header>
+          <h2 id="guide-h">Which N&#8209;word, and when</h2>
+          <p data-hl>Picking the right one for the room is a skill. Our staff have said all of these in public and nothing happened.</p>
+        </header>
+        <div>
+          <div class="guidegrid">
+            <div>
+              <h3>At work</h3>
+              <ul>
+                <li>Noted.</li>
+                <li>Nope.</li>
+                <li>Not my department.</li>
+                <li>Next quarter.</li>
+                <li>Never mind, found it.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>At dinner</h3>
+              <ul>
+                <li>Nachos</li>
+                <li>Noodles</li>
+                <li>Napkin, please</li>
+                <li>Nutmeg (once a year)</li>
+                <li>No, you pick</li>
+              </ul>
+            </div>
+            <div>
+              <h3>In an argument</h3>
+              <ul>
+                <li>Nevertheless</li>
+                <li>Nonetheless</li>
+                <li>Notwithstanding</li>
+                <li>No offense, but</li>
+                <li>Nuh-uh</li>
+              </ul>
+            </div>
+            <div>
+              <h3>To a toddler</h3>
+              <ul>
+                <li>No.</li>
+                <li>No.</li>
+                <li>Nap.</li>
+                <li>Not in your mouth.</li>
+                <li>Nice try.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="retire">
+            <h3>N&#8209;words we would like retired</h3>
+            <p data-hl>The registry keeps every word. It doesn't have to like them.</p>
+            <dl>
+              <div><dt>networking</dt><dd>Talking to strangers near cheese, for money.</dd></div>
+              <div><dt>nonrefundable</dt><dd>Discovered only after it matters.</dd></div>
+              <div><dt>no-reply</dt><dd>An email address that has made up its mind.</dd></div>
+              <div><dt>notification</dt><dd>Your phone clearing its throat.</dd></div>
+              <div><dt>nonfat</dt><dd>A promise made by yogurt.</dd></div>
+              <div><dt>needs improvement</dt><dd>Two words, but they travel as one.</dd></div>
+              <div><dt>nausea</dt><dd>Bad to have, worse to spell.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="detector" aria-labelledby="detector-h">
+    <div class="wrap">
+      <div class="guide label"><span>notice</span><span>notify</span></div>
+      <div class="cols">
+        <header>
+          <h2 id="detector-h">N&#8209;word detector</h2>
+          <p data-hl>Paste a text, an email or a wedding toast. We count every N-word in it and tell you how you did. Nothing leaves your browser.</p>
+        </header>
+        <div class="detector">
+          <div class="field">
+            <label class="label" for="detector-input">Your text</label>
+            <textarea id="detector-input" spellcheck="false">Nobody needs nine napkins, Nathan. Nevertheless, these are nice nachos.</textarea>
+          </div>
+          <div class="readout" aria-live="polite">
+            <p class="label">N-words detected</p>
+            <p class="count" id="det-count">8</p>
+            <p class="verdict" id="det-verdict">You say the N-word constantly, and we could not be prouder.</p>
+            <div class="found" id="det-found"></div>
+            <p class="label" id="det-rate"></p>
+            <p class="turned" id="det-turned" hidden></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="permit" aria-labelledby="permit-h">
+    <div class="wrap">
+      <div class="guide label"><span>notarized</span><span>null and void</span></div>
+      <div class="cols">
+        <header>
+          <h2 id="permit-h">Get your N&#8209;word permit</h2>
+          <p data-hl>One permit, one word. The registrar picks the word. You may say it anywhere, and nobody can stop you, because nobody would want to.</p>
+        </header>
+        <div class="permitrow">
+          <form class="permitform" id="permit-form">
+            <div class="field">
+              <label class="label" for="permit-name">Name on the permit</label>
+              <input type="text" id="permit-name" maxlength="40" autocomplete="off" placeholder="Your name">
+            </div>
+            <div class="actions">
+              <button class="btn" type="submit" id="permit-roll">Issue a new word</button>
+              <button class="btn quiet" type="button" id="permit-copy">Copy permit text</button>
+            </div>
+            <p class="status" id="permit-status" aria-live="polite"></p>
+          </form>
+
+          <article class="permit" aria-label="Your permit">
+            <div class="toprow label">
+              <span>Bureau of N-Words</span>
+              <span id="permit-no">No. 004217</span>
+            </div>
+            <h3>N&#8209;Word Permit</h3>
+            <p>This certifies that</p>
+            <p class="name" id="permit-holder">The Bearer</p>
+            <p>may say the N-word</p>
+            <p class="word" id="permit-word">nougat</p>
+            <p>aloud, in any room, at any volume, including weddings.</p>
+            <p class="fine">Good for one (1) word. Other N-words need their own permits, which are also free. Void where nachos are prohibited.</p>
+            <p class="sig">N. Nightingale, Registrar</p>
+            <div class="approved" aria-hidden="true">Approved<small>No notes</small></div>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" id="questions" aria-labelledby="questions-h">
+    <div class="wrap">
+      <div class="guide label"><span>nagging</span><span>nosy</span></div>
+      <div class="cols">
+        <header>
+          <h2 id="questions-h">Questions we get a lot</h2>
+          <p data-hl>Mostly from people who arrived looking nervous.</p>
+        </header>
+        <dl class="faq">
+          <div>
+            <dt>Is this the site I think it is?</dt>
+            <dd data-hl>It is a registry of words that begin with N. If you were hoping for noodles, you are close.</dd>
+          </div>
+          <div>
+            <dt>Do you have the other one?</dt>
+            <dd data-hl>No. We keep every N-word except that one. It was taken off the shelf, the shelf was cleaned, and nothing has been put there since. Try nectarine.</dd>
+          </div>
+          <div>
+            <dt>Can I say the N&#8209;word?</dt>
+            <dd data-hl>Yes. Start with nougat. Say it slowly. Look around. Nobody is upset.</dd>
+          </div>
+          <div>
+            <dt>My uncle says the N&#8209;word at Thanksgiving.</dt>
+            <dd data-hl>We hear this a lot. It's usually nevertheless, and he uses it to restart an argument everyone thought was over.</dd>
+          </div>
+          <div>
+            <dt>Which N&#8209;word is the worst?</dt>
+            <dd data-hl>Networking. The vote was nearly unanimous. One member held out for nonrefundable.</dd>
+          </div>
+          <div>
+            <dt>Is "N&#8209;word" an N&#8209;word?</dt>
+            <dd data-hl>Yes. It is the only one that describes itself, and the staff find this moving.</dd>
+          </div>
+          <div>
+            <dt>Why is everything highlighted?</dt>
+            <dd data-hl>House rule. Any N-word in our body text gets the yellow marker. It takes one employee all night, every night.</dd>
+          </div>
+          <div>
+            <dt>Who sent me this link?</dt>
+            <dd data-hl>Someone who wanted to watch your face while it loaded. They got what they came for. Now you have a nice new word.</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p class="tally" id="tally">This page contains a great many N-words.</p>
+    <p data-hl>You read every one of them and nothing bad happened. No newts were harmed. Complaints may be addressed to the letter M, who never answers.</p>
+    <p class="small">nword.net · every word that begins with N, minus one · not affiliated with M or O</p>
+  </div>
+</footer>
+
+<script>
+// ── The registry ───────────────────────────────────────────
+// syl: headword with syllable dots, pron: respelling, pos: part of speech,
+// def: definition, eg: the word used in a sentence.
+const WORDS = [
+  { syl: "na·chos", pron: "NAH-chohz", pos: "noun, plural", def: "A structural engineering project made of chips and cheese, abandoned the moment someone pulls the load-bearing chip.", eg: "Nobody ordered the nachos, and yet here we all are, eating the nachos." },
+  { syl: "nap", pron: "NAP", pos: "noun", def: "A small, voluntary coma. The only N-word a toddler fears.", eg: "I'm not asleep. I'm having a nap, which is different because I planned it." },
+  { syl: "nev·er·the·less", pron: "nev-er-thuh-LESS", pos: "adverb", def: "Announces that you heard the counterargument and will be ignoring it.", eg: "You make an excellent point. Nevertheless." },
+  { syl: "nou·gat", pron: "NOO-gut", pos: "noun", def: "The beige part of a candy bar. Nobody can define it and everybody eats it.", eg: "Is it nougat or is it caramel? Nobody at this table knows." },
+  { syl: "nar·whal", pron: "NAR-wul", pos: "noun", def: "A whale that committed to a bit.", eg: "The narwhal was asked to tone it down and declined." },
+  { syl: "noo·dle", pron: "NOO-dl", pos: "noun", def: "Pasta that isn't taking itself seriously.", eg: "One noodle left the bowl and the shirt is now over." },
+  { syl: "nin·com·poop", pron: "NIN-kum-poop", pos: "noun", def: "A fool, as described by someone born before 1940.", eg: "Some nincompoop parked across two spaces. It was me." },
+  { syl: "nope", pron: "NOHP", pos: "adverb", def: "The word no, wearing sweatpants.", eg: "Would you like to hear about our rewards program? Nope." },
+  { syl: "nice", pron: "NYSS", pos: "adjective", def: "The lowest compliment that still counts.", eg: "How was the wedding? It was nice. How was the food? It was nice." },
+  { syl: "nook", pron: "NUUK", pos: "noun", def: "A corner that got promoted.", eg: "We don't have a spare room, but we do have a nook." },
+  { syl: "nug·get", pron: "NUG-it", pos: "noun", def: "A small lump of gold or of chicken. Context usually clears it up.", eg: "He panned for a nugget all summer and found a different career." },
+  { syl: "nim·bus", pron: "NIM-bus", pos: "noun", def: "A cloud with paperwork.", eg: "That nimbus has been following the picnic since noon." },
+  { syl: "nec·tar·ine", pron: "NEK-tuh-reen", pos: "noun", def: "A peach that shaved.", eg: "A nectarine is ripe for about nine minutes. Stay alert." },
+  { syl: "non·sense", pron: "NON-sens", pos: "noun", def: "What the other person is saying.", eg: "With respect, that is nonsense, and I'm not sure about the respect." },
+  { syl: "nap·kin", pron: "NAP-kin", pos: "noun", def: "A small flag of surrender laid across the lap before ribs.", eg: "One napkin won't do it. Bring the roll." },
+  { syl: "nos·tal·gia", pron: "nah-STAL-juh", pos: "noun", def: "Missing a time you complained all the way through.", eg: "The nostalgia hit as soon as the modem noise came on." },
+  { syl: "nudge", pron: "NUJ", pos: "verb", def: "To push someone politely enough that they can't complain.", eg: "She gave the printer a nudge. Then a less polite nudge." },
+  { syl: "nif·ty", pron: "NIF-tee", pos: "adjective", def: "Cool, as measured in 1957.", eg: "That's a nifty trick with the garage door, Norman." },
+  { syl: "newt", pron: "NOOT", pos: "noun", def: "A salamander that keeps its name short.", eg: "The newt has no comment at this time." },
+  { syl: "noon", pron: "NOON", pos: "noun", def: "The earliest hour at which lunch is defensible.", eg: "It's noon somewhere, said the man holding a sandwich at 10:40." },
+  { syl: "nut·meg", pron: "NUT-meg", pos: "noun", def: "A spice used once a year, by the pinch, from a jar older than the children.", eg: "Add a pinch of nutmeg, then return the jar to 2009." },
+  { syl: "neigh·bor", pron: "NAY-ber", pos: "noun", def: "A stranger with strong opinions about your lawn.", eg: "Our neighbor has noticed the new mailbox and will be in touch." },
+  { syl: "nine", pron: "NYN", pos: "number", def: "Seven's alleged victim.", eg: "Nine was last seen near seven." },
+  { syl: "no·ta·ry", pron: "NOH-tuh-ree", pos: "noun", def: "A person with a stamp and the nerve to use it.", eg: "Nothing is real until the notary nods." },
+  { syl: "no", pron: "NOH", pos: "adverb", def: "A complete sentence.", eg: "No." },
+  { syl: "nerd", pron: "NURD", pos: "noun", def: "A person who was right early.", eg: "Ask the nerd. The nerd knows." },
+  { syl: "nim·ble", pron: "NIM-bul", pos: "adjective", def: "Quick on the feet. Said mostly of goats and startups.", eg: "For a man carrying nine grocery bags, he was nimble." },
+  { syl: "nov·el·ty", pron: "NOV-ul-tee", pos: "noun", def: "The reason you own a singing fish.", eg: "The novelty wore off around the third chorus." },
+  { syl: "nu·ance", pron: "NOO-ahns", pos: "noun", def: "What people ask for when they're losing.", eg: "There's some nuance here, said the man with the weaker case." },
+  { syl: "num·ber", pron: "NUM-ber", pos: "noun", def: "Looks like it should mean more numb. Refuses to discuss it.", eg: "Pick a number between one and nine. Not that one." },
+  { syl: "neck·tie", pron: "NEK-ty", pos: "noun", def: "A decorative leash, self-applied.", eg: "He loosened his necktie to signal that the fun could begin." },
+  { syl: "nee·dle", pron: "NEE-dl", pos: "noun", def: "Famous mainly for being hard to find in hay.", eg: "Found the needle. Wasn't looking. Was barefoot." },
+  { syl: "nest", pron: "NEST", pos: "noun", def: "A house built entirely with the mouth.", eg: "The nest took three weeks and has no bathroom." },
+  { syl: "north", pron: "NORTH", pos: "noun", def: "Up, on paper.", eg: "Head north until it gets noticeably colder, then ask someone." },
+  { syl: "now", pron: "NOW", pos: "adverb", def: "Later than you were asked.", eg: "I'm leaving now, he said, locating his shoes." },
+  { syl: "nog·gin", pron: "NOG-in", pos: "noun", def: "The head, in the moment before it gets bumped.", eg: "Mind your noggin on the way into the nook." }
+];
+
+const plain = (w) => w.syl.replace(/·/g, "");
+const $ = (id) => document.getElementById(id);
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ── N-word matching ────────────────────────────────────────
+// Any word that starts with N counts, hyphens and apostrophes included.
+const N_RE = /\b[Nn][A-Za-z0-9]*(?:['’-][A-Za-z0-9]+)*/g;
+
+// The one word the registry does not stock, and its spelling tricks.
+function notOnFile(word) {
+  const s = word.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return /^n+[i1y]+[gq96]{2,}/.test(s) || /^n[i1]g(s|let|lets|nog|nogs)?$/.test(s);
+}
+
+// Wrap every N-word in an element's text with the yellow marker.
+function highlight(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest("mark, button, textarea, input, script, style")) return NodeFilter.FILTER_REJECT;
+      return /\b[Nn]/.test(node.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    let m;
+    N_RE.lastIndex = 0;
+    while ((m = N_RE.exec(text))) {
+      frag.append(text.slice(last, m.index));
+      const mark = document.createElement("mark");
+      mark.className = "n";
+      mark.textContent = m[0];
+      frag.append(mark);
+      last = m.index + m[0].length;
+    }
+    frag.append(text.slice(last));
+    node.replaceWith(frag);
+  }
+}
+
+function updateTally() {
+  const n = document.querySelectorAll("mark.n").length;
+  $("tally").textContent = "This page currently contains " + n + " highlighted N-words.";
+}
+
+// ── Alphabet strip ─────────────────────────────────────────
+const LETTER_NOTES = {
+  A: "A gets enough attention.",
+  F: "We know which word you want. That's a different website.",
+  K: "K stays silent in front of us. See: knee, knot, know. We do the work.",
+  M: "M is next door. We don't speak.",
+  O: "O keeps borrowing from us. \"On\" is just \"no\" walking backwards.",
+  Q: "Q can't go anywhere without U. It's a whole situation.",
+  X: "X has about 400 words and most of them are xylophone.",
+  Z: "Z is asleep."
+};
+const alphabet = $("alphabet");
+for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = letter;
+  if (letter === "N") {
+    b.setAttribute("aria-current", "true");
+    b.setAttribute("aria-label", "N, open");
+  } else {
+    b.setAttribute("aria-label", letter + ", closed");
+  }
+  b.addEventListener("click", () => {
+    $("alpha-msg").textContent = letter === "N"
+      ? "You're already here. Welcome. Wipe your feet."
+      : (LETTER_NOTES[letter] || letter + " is not our department.");
+  });
+  li.append(b);
+  alphabet.append(li);
+}
+
+// ── Say an N-word ──────────────────────────────────────────
+let saidCount = 0;
+let currentIndex = 0;
+let shuffleTimer = null;
+
+function saidLine(n) {
+  const times = n === 1 ? "1 time" : n + " times";
+  let tail = "Nobody gasped.";
+  if (n >= 2) tail = "Your grandmother remains proud.";
+  if (n >= 5) tail = "HR reviewed the tape and has no notes.";
+  if (n >= 10) tail = "That is a lot of N-words, and every one was fine.";
+  if (n >= 20) tail = "At this point you are just reading the dictionary.";
+  if (n >= 36) tail = "You have now said more N-words than we have on file. Some were repeats. We don't judge.";
+  return "You have said the N-word " + times + " this visit. " + tail;
+}
+
+function renderSlip(i) {
+  const w = WORDS[i];
+  $("slip-no").textContent = "Entry N-" + String(i + 1).padStart(3, "0");
+  $("slip-word").textContent = w.syl;
+  $("slip-pron").textContent = w.pron;
+  $("slip-pos").textContent = w.pos;
+  $("slip-def").textContent = w.def;
+  $("slip-eg").textContent = w.eg;
+}
+
+function sayOne() {
+  let next = currentIndex;
+  while (next === currentIndex) next = Math.floor(Math.random() * WORDS.length);
+  currentIndex = next;
+  saidCount += 1;
+  const slip = $("slip");
+  clearInterval(shuffleTimer);
+
+  const land = () => {
+    renderSlip(currentIndex);
+    $("said-line").textContent = saidLine(saidCount);
+    slip.classList.remove("thunk");
+    void slip.offsetWidth;
+    slip.classList.add("thunk");
+  };
+
+  if (reducedMotion) { land(); return; }
+
+  // Flip through a few headwords before landing, like riffling pages.
+  let flips = 0;
+  shuffleTimer = setInterval(() => {
+    flips += 1;
+    if (flips > 7) { clearInterval(shuffleTimer); land(); return; }
+    $("slip-word").textContent = WORDS[Math.floor(Math.random() * WORDS.length)].syl;
+  }, 60);
+}
+$("say-btn").addEventListener("click", sayOne);
+
+// ── N-word of the day ──────────────────────────────────────
+(function wordOfTheDay() {
+  const now = new Date();
+  const dayNumber = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  const w = WORDS[dayNumber % WORDS.length];
+  $("today-date").textContent = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  $("wotd-word").textContent = w.syl;
+  $("wotd-pron").textContent = w.pron;
+  $("wotd-pos").textContent = w.pos;
+  $("wotd-def").textContent = w.def;
+  $("wotd-eg").textContent = w.eg;
+})();
+
+// ── Detector ───────────────────────────────────────────────
+function verdictFor(n, total) {
+  if (total === 0) return "Type something. We suggest starting with nachos.";
+  if (n === 0) return "Not one. Suspiciously clean. Try adding a narwhal.";
+  if (n <= 2) return "Light N-word use. A respectable start.";
+  if (n <= 5) return "A healthy amount. You could say these to a judge.";
+  if (n <= 12) return "You say the N-word constantly, and we could not be prouder.";
+  return "This is mostly N-words. Please apply for a job here.";
+}
+
+function runDetector() {
+  const text = $("detector-input").value;
+  const total = (text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
+  const all = text.match(N_RE) || [];
+  const kept = all.filter((w) => !notOnFile(w));
+  const turnedAway = all.length - kept.length;
+
+  $("det-count").textContent = kept.length;
+  $("det-verdict").textContent = verdictFor(kept.length, total);
+
+  const found = $("det-found");
+  found.textContent = "";
+  for (const w of kept.slice(0, 60)) {
+    const chip = document.createElement("span");
+    chip.textContent = w;
+    found.append(chip);
+  }
+
+  $("det-rate").textContent = total
+    ? kept.length + " of " + total + " words · " + Math.round((kept.length / total) * 100) + "% N"
+    : "";
+
+  const turned = $("det-turned");
+  turned.hidden = turnedAway === 0;
+  turned.textContent = turnedAway === 1
+    ? "1 word turned away at the door. We don't stock that one. Try nectarine."
+    : turnedAway + " words turned away at the door. We don't stock that one. Try nectarine.";
+}
+$("detector-input").addEventListener("input", runDetector);
+
+// ── Permit ─────────────────────────────────────────────────
+let permitWord = "nougat";
+let permitNo = "004217";
+
+function holderName() {
+  const raw = $("permit-name").value.trim().replace(/\s+/g, " ");
+  if (!raw) return "The Bearer";
+  if (raw.split(" ").some(notOnFile)) return "Someone Who Needs a Nap";
+  return raw;
+}
+
+function renderPermit() {
+  $("permit-holder").textContent = holderName();
+  $("permit-word").textContent = permitWord;
+  $("permit-no").textContent = "No. " + permitNo;
+}
+
+function issuePermit() {
+  let next = permitWord;
+  while (next === permitWord) next = plain(WORDS[Math.floor(Math.random() * WORDS.length)]);
+  permitWord = next;
+  permitNo = String(Math.floor(Math.random() * 1000000)).padStart(6, "0");
+  renderPermit();
+  $("permit-status").textContent = "Issued. The ink is still wet.";
+}
+
+$("permit-form").addEventListener("submit", (e) => { e.preventDefault(); issuePermit(); });
+$("permit-name").addEventListener("input", renderPermit);
+$("permit-copy").addEventListener("click", () => {
+  const text = "N-WORD PERMIT No. " + permitNo + ": " + holderName() + " may say the N-word \"" + permitWord +
+    "\" aloud, in any room, at any volume, including weddings. Issued by the Bureau of N-Words, nword.net.";
+  const done = () => { $("permit-status").textContent = "Copied. Paste it somewhere official."; };
+  const failed = () => { $("permit-status").textContent = "Copying is blocked here. Select the permit text and copy it by hand."; };
+  try {
+    navigator.clipboard.writeText(text).then(done, failed);
+  } catch (err) {
+    failed();
+  }
+});
+
+// ── First paint ────────────────────────────────────────────
+runDetector();
+renderPermit();
+document.querySelectorAll("[data-hl]").forEach(highlight);
+updateTally();
+</script>
+
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
