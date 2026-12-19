@@ -6,6 +6,10 @@ const noises = [
     id: 1, 
     name: "The Rhythmic Clunk", 
     sound: "Kah-chunk. Kah-chunk. Kah-chunk. Kah-chunk.", 
+    // A real recording plays in place of the spoken sound. cutAt (seconds) skips
+    // the silence at the end of the file so the mechanic comes in on time.
+    audio: "sounds/kerrchunk.wav",
+    cutAt: 2.5,
     diagnosis: "CV Axle Failure", 
     fix: "Replace the half-shaft.", 
     severity: "High",

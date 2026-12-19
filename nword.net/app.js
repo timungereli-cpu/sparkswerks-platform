@@ -288,22 +288,48 @@ $("noise-list").innerHTML = noises.map((n) =>
   "</div>"
 ).join("");
 
-function playNoise(noise) {
-  // The car noise comes first, low and slow. Then the mechanic delivers the punchline.
+let currentAudio = null;
+
+function speak(text, pitch, rate) {
   try {
     if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const car = new SpeechSynthesisUtterance(noise.sound);
-    car.pitch = 0.5;
-    car.rate = 0.7;
-    const mechanic = new SpeechSynthesisUtterance(noise.mechanic);
-    mechanic.pitch = 1.0;
-    mechanic.rate = 1.1;
-    window.speechSynthesis.speak(car);
-    window.speechSynthesis.speak(mechanic);
+    const line = new SpeechSynthesisUtterance(text);
+    line.pitch = pitch;
+    line.rate = rate;
+    window.speechSynthesis.speak(line);
   } catch (err) {
     // No voice in this browser. The verdict still shows in writing.
   }
+}
+
+function stopNoise() {
+  try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (err) { /* nothing to stop */ }
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+}
+
+function playNoise(noise) {
+  stopNoise();
+  // The car noise comes first. Then the mechanic delivers the punchline.
+  const carBySpeech = () => speak(noise.sound, 0.5, 0.7); // low, slow, robotic
+  const punchline = () => speak(noise.mechanic, 1.0, 1.1);
+
+  if (!noise.audio) { carBySpeech(); punchline(); return; }
+
+  // This noise has a recording: play it, then the punchline.
+  const audio = new Audio(noise.audio);
+  currentAudio = audio;
+  let finished = false;
+  const finish = (fallback) => {
+    if (finished || currentAudio !== audio) return;
+    finished = true;
+    audio.pause();
+    if (fallback) carBySpeech();
+    punchline();
+  };
+  audio.addEventListener("ended", () => finish(false));
+  audio.addEventListener("error", () => finish(true));
+  if (noise.cutAt) audio.addEventListener("timeupdate", () => { if (audio.currentTime >= noise.cutAt) finish(false); });
+  audio.play().catch(() => finish(true));
 }
 
 $("noise-list").addEventListener("click", (e) => {
@@ -313,6 +339,7 @@ $("noise-list").addEventListener("click", (e) => {
 
   if (e.target.closest(".noise-toggle")) {
     const opening = !box.classList.contains("open");
+    stopNoise();
     // One noise open at a time, and each one starts unplayed.
     document.querySelectorAll("#noise-list .noise").forEach((other) => {
       other.classList.remove("open");
