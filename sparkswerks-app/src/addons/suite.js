@@ -524,6 +524,20 @@ var api={
   open:function(view,tab){lastFocus=document.activeElement;st.open=true;st.view=view==='settings'?'settings':'worksheets';if(tab)st.tab=tab;st.wsId=null;st.picking=false;st.confirm=null;st.co=null;render();var b=document.querySelector('#sx-root [data-act="close"]');if(b)b.focus()},
   close:function(){st.open=false;render();if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}},
   refresh:function(){if(st.open)render()},
+  /* For the helper: what each worksheet type offers, and drafts made from what the user dictated. */
+  templates:function(){return tplList().map(function(t){return{id:t.id,name:t.name,workTypes:(t.workTypes||[]).slice(),actions:(t.actions||[]).slice(),items:(t.items||[]).map(function(i){return i.name})}})},
+  createWorksheet:function(d){
+    if(!d||!settings.templates[d.templateId])return null;
+    var w=newWs(d.templateId);
+    w.clientId=d.clientId||'';w.clientName=d.clientName||'';
+    if(d.date)w.date=d.date;if(d.workType)w.workType=d.workType;
+    w.tech=d.tech||'';w.start=d.start||'';w.finish=d.finish||'';w.notes=d.notes||'';
+    w.items=(d.items||[]).map(function(i){return{item:i.item||'',subType:'',subType2:'',action:i.action||'',qty:String(i.qty||'1'),location:i.location||'',desc:i.desc||''}});
+    w.materials=(d.materials||[]).map(function(m){return{kind:'other',name:m.name||'',qty:String(m.qty||'1'),price:String(m.price==null?'':m.price)}});
+    worksheets.push(w);saveWs();if(st.open)render();return w.id;
+  },
+  removeWorksheet:function(id){var w=worksheets.filter(function(x){return x.id===id})[0];if(!w||w.status==='filed')return false;var ph=P();if(ph)ph.removeFor(ph.worksheet(id));worksheets=worksheets.filter(function(x){return x.id!==id});saveWs();if(st.wsId===id)st.wsId=null;if(st.open)render();return true},
+  openWorksheet:function(id){api.open('worksheets');if(worksheets.some(function(x){return x.id===id})){st.wsId=id;render()}},
   markInvoiced:function(wsId,invoiceId,number){var w=worksheets.filter(function(x){return x.id===wsId})[0];if(!w)return;w.invoiceId=invoiceId;w.invoiceNumber=number||'';saveWs();if(st.open)render()},
   clearInvoice:function(invoiceId){var hit=false;worksheets.forEach(function(w){if(w.invoiceId===invoiceId){delete w.invoiceId;delete w.invoiceNumber;hit=true}});if(hit){saveWs();if(st.open)render()}},
   history:function(c){return worksheets.filter(function(w){return w.status==='filed'&&(String(w.clientId)===String(c.id)||(!w.clientId&&w.clientName===c.name))}).sort(function(a,b){return(b.date||'').localeCompare(a.date||'')}).map(function(w){return{date:w.date,type:tpl(w.templateId).name,workType:w.workType,tech:w.tech,notes:w.notes,items:w.items.map(function(i){return{qty:i.qty,name:itemName(i),action:i.action,location:i.location}})}})}

@@ -78,6 +78,17 @@ export default function FinancialsView({
     if (!incoming) return;
     if (incoming.openInvoiceId) {
       openDoc('invoice', incoming.openInvoiceId);
+    } else if (incoming.openClientId != null) {
+      setSelectedClientId(incoming.openClientId);
+    } else if (incoming.draft) {
+      // A draft the helper put together: it opens unsaved, for the user to check.
+      const d = incoming.draft;
+      const kind = d.kind === 'invoice' ? 'invoice' : 'estimate';
+      const base = blankDoc(kind, clientById(d.clientId));
+      setEditor({
+        kind, isNew: true, startDirty: true,
+        doc: { ...base, title: d.title || '', lines: (d.lines || []).map((l) => ({ id: uid('ln'), itemId: l.itemId || '', name: l.name, description: l.description || '', qty: l.qty, rate: l.rate, taxable: !!l.taxable })) },
+      });
     } else if (incoming.worksheet) {
       const ws = incoming.worksheet;
       const inv = blankDoc('invoice', clientById(ws.clientId));

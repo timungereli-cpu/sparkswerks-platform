@@ -18,6 +18,10 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
   bar and plan details, blueprint upload and controls (`Blueprint.jsx`,
   `blueprint.js`), the symbol library (shapes, the standard set), the library
   panel and the symbol editor.
+- `src/assistant/`: the helper. `manual.js` is the built-in guide,
+  `claude.js` talks to Claude and reads its reply, `actions.js` checks what
+  Claude proposes and makes the entry once the user accepts, `Assistant.jsx`
+  is the panel.
 - `src/photos/`, `src/lib/photos.js`: job photos taken or uploaded in an
   inspection room or on a worksheet, and the full-size viewer.
 - `src/files/`: the Files tab on a client, the upload window and the viewer.

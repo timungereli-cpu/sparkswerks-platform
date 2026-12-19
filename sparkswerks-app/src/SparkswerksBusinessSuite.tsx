@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
 import { appList } from './lib/lists.js';
-import { DEFAULT_COMPANY, calcTotals, money, todayISO, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
+import { DEFAULT_COMPANY, calcTotals, contractorOf, money, todayISO, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
 import DocumentsHost from './files/DocumentsHost.jsx';
 import InspectionBar from './inspections/InspectionBar.jsx';
@@ -29,6 +29,7 @@ import { FLOORS, MARK, blueprintBox, elementColor, elementsOf, initialPlans, mar
 import { addDocuments, documentsFor, requestUpload, viewDocument } from './lib/documents.js';
 import { ConfirmDialog, MoneyTile } from './financials/ui.jsx';
 import PhotoStrip, { PhotoHost } from './photos/Photos.jsx';
+import Assistant from './assistant/Assistant.jsx';
 import { addPhotos, addedMessage, photoCount, photoUrl, photosFor, pruneRoomPhotos, removePhotosFor, roomOwner, usePhotos, viewPhoto, worksheetOwner } from './lib/photos.js';
 
 // --- CONSTANTS & CONFIGURATION ---
@@ -226,6 +227,7 @@ export default function SparkswerksBusinessSuite() {
   const [inspectionLog, setInspectionLog] = usePersistentState('inspectionLog', initialInspectionLog, normalizeInspectionLog);
   const [inspectionId, setInspectionId] = usePersistentState('inspectionId', null);
   const [showInspectionReport, setShowInspectionReport] = useState(false);
+  const [showHelper, setShowHelper] = useState(false);
   usePhotos(); // redraw when a photo is added, so room badges stay current
   // A room photo goes with its room: when the room or its inspection is deleted, so are its photos.
   useEffect(() => {
@@ -280,9 +282,12 @@ export default function SparkswerksBusinessSuite() {
   const [contractSigned, setContractSigned] = usePersistentState('contractSigned', false);
   const [isEditingContractTemplate, setIsEditingContractTemplate] = useState(false); // New Edit Mode for Contracts
 
+  // One timer at a time, so an earlier message's timer cannot hide a newer message early.
+  const toastTimer = useRef(null);
   const showToast = (msg) => {
     setNotification(msg);
-    setTimeout(() => setNotification(null), 3000);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setNotification(null), 3000);
   };
 
   const sales = salesSummary(estimates, invoices);
@@ -615,6 +620,52 @@ export default function SparkswerksBusinessSuite() {
   };
   const openSuite = (view, tab) => window.__suite && window.__suite.open(view, tab);
   const openHomeFiles = () => window.__homeShare && window.__homeShare.open();
+
+  // --- THE HELPER ---
+  // What the helper (src/assistant) may see of the app, and the few things it may do
+  // once the user accepts a proposal. It never changes anything on its own.
+  const helperView = currentView === 'dashboard' ? 'hub' : currentView === 'planner' ? 'planner' : currentView === 'financials' ? financialView : operationsView;
+  const goToScreen = (screen) => {
+    if (screen === 'hub') setCurrentView('dashboard');
+    else if (screen === 'planner') setCurrentView('planner');
+    else if (['clients', 'estimates', 'invoices', 'items', 'bookkeeping'].includes(screen)) openFinancials(screen);
+    else if (['contracts', 'inspections', 'inventory'].includes(screen)) { setOperationsView(screen); setCurrentView('operations'); }
+    else if (screen === 'worksheets' || screen === 'settings') openSuite(screen);
+    else if (screen === 'home_files') openHomeFiles();
+  };
+  const helperApp = {
+    today: todayISO(),
+    screenLabel: { hub: 'Hub', planner: `Planner (plan "${plan.name}")`, clients: 'Financials > Clients', estimates: 'Financials > Estimates', invoices: 'Financials > Invoices', items: 'Financials > Price list', bookkeeping: 'Financials > Bookkeeping', contracts: 'Operations > Contracts', inspections: 'Operations > Inspections', inventory: 'Operations > Inventory' }[helperView] || 'Hub',
+    clients: clients.map(c => ({ id: c.id, name: c.name, kind: c.kind, contractorName: contractorOf(c, clients)?.name || '' })),
+    items: serviceItems.filter(i => i.active !== false).map(i => ({ id: i.id, name: i.name, rate: i.rate, unit: i.unit, taxable: i.taxable, description: i.description })),
+    inspection: inspection ? { id: inspection.id, clientName: inspectionClient ? inspectionClient.name : '', date: inspection.date, rooms: inspection.rooms, equipment: inspection.equipment } : null,
+    lists: { fixtureTypes: FIXTURE_TYPES, controlTypes: LUTRON_TYPES, colors: DEVICE_COLORS, volts: EQUIPMENT_VOLTS },
+    templates: window.__suite && window.__suite.templates ? window.__suite.templates() : [],
+    addClient: (client) => setClients(prev => [...prev, client]),
+    removeClient: (id) => setClients(prev => prev.filter(c => c.id !== id)),
+    openClient: (openClientId) => { setIncoming({ openClientId }); openFinancials('clients'); },
+    // The rooms an entry for this customer would go into: their latest inspection's, or a new inspection's.
+    roomsFor: (clientId) => (latestInspection(inspectionLog, String(clientId)) || blankInspection()).rooms.map(r => ({ id: r.id, name: r.name })),
+    // The customer's latest inspection, or their first; returns its id straight away.
+    ensureInspection: (clientId) => {
+      const latest = latestInspection(inspectionLog, String(clientId));
+      if (latest) { openInspection(latest.id); return latest.id; }
+      const record = { id: uid('insp'), clientKey: String(clientId), ...blankInspection() };
+      setInspectionLog(prev => [...prev, record]);
+      openInspection(record.id);
+      return record.id;
+    },
+    patchInspection: (id, fn) => setInspectionLog(prev => prev.map(r => (r.id === id ? fn(r) : r))),
+    showInspection: (id, tab, roomId) => {
+      setInspectionId(id); setMaintenanceTab(tab || 'rooms'); setExpandedSysItems({}); setExpandedRoomIds(roomId ? { [roomId]: true } : {});
+      setOperationsView('inspections'); setCurrentView('operations');
+    },
+    openDraft: (kind, draft) => { setIncoming({ draft: { ...draft, kind } }); openFinancials(kind === 'invoice' ? 'invoices' : 'estimates'); },
+    createWorksheet: (data) => (window.__suite && window.__suite.createWorksheet ? window.__suite.createWorksheet(data) : null),
+    removeWorksheet: (id) => window.__suite && window.__suite.removeWorksheet && window.__suite.removeWorksheet(id),
+    openWorksheet: (id) => window.__suite && window.__suite.openWorksheet && window.__suite.openWorksheet(id),
+    goTo: goToScreen,
+  };
 
   // --- RENDERERS ---
 
@@ -1113,6 +1164,7 @@ export default function SparkswerksBusinessSuite() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button onClick={() => setShowHelper(v => !v)} className="hs-headbtn" aria-label="Helper" aria-expanded={showHelper} data-testid="helper-button"><Sparkles size={16} aria-hidden="true"/><span className="hidden lg:inline">Help</span></button>
           <button onClick={() => openSuite('settings')} className="hs-headbtn hs-headicon" aria-label="Settings"><Settings size={16} aria-hidden="true"/></button>
           <button onClick={openHomeFiles} className="hs-headbtn" aria-label="Share home files"><Share2 size={16} aria-hidden="true"/><span className="hidden sm:inline">Share</span></button>
           <button onClick={() => openFinancials('clients')} className="flex items-center gap-2 px-3 py-2 bg-yellow-500 hover:bg-yellow-400 text-slate-900 rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
@@ -1148,6 +1200,7 @@ export default function SparkswerksBusinessSuite() {
       {/* Upload and viewer windows for client files; they can open over any screen. */}
       <DocumentsHost clients={clients} showToast={showToast} />
       <PhotoHost showToast={showToast} />
+      <Assistant open={showHelper} onClose={() => setShowHelper(false)} app={helperApp} view={helperView} showToast={showToast} />
 
       {/* PHONE NAVIGATION */}
       <nav className="no-print md:hidden shrink-0 grid grid-cols-4 bg-slate-900 border-t border-slate-800 z-30" aria-label="Main">

@@ -154,6 +154,24 @@ Rebuilt as QuickBooks-style screens in `src/financials/`.
       match on every field are added up across rooms, with a grand total.
 - [x] The floor plan is one per customer (see Planner above), and the home
       record in Home Files shows that home's own plan.
+- [x] **Helper (Claude built in).** The Help button opens a panel that
+      answers how-to questions from a built-in guide and turns what you type,
+      dictate or photograph into entries: a new client, counts and fixtures
+      for a room, equipment, a draft estimate or invoice, a draft worksheet,
+      or a shortcut to a screen. Every entry is shown as a card and nothing
+      is saved until it is accepted; accepted entries can be undone. What
+      Claude proposes is checked against your clients, rooms, price list and
+      lists before it is shown. See `src/assistant/`.
+- [ ] The helper only reaches Claude when the app is open inside Claude,
+      on the viewer's own Claude account. On its own website it needs a
+      small server to hold an API key, plus logins and usage limits; until
+      then it shows the built-in guide only. `connect` in
+      `src/assistant/claude.js` is the one place to change.
+- [ ] The helper has been run against a stand-in for Claude and its
+      instructions tried on a Claude model with sample requests. It has not
+      been used on real job-site notes, speech or photos yet.
+- [ ] The helper cannot yet add panels and circuits, place symbols on a
+      plan, record payments or change existing records.
 - [x] **Photos in each room.** Take photo (opens the camera on a phone or
       tablet) and Upload (several at once) inside every room of an
       inspection. Tap a photo to see it full size, caption it, download it or
