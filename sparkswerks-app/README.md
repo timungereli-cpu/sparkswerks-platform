@@ -64,3 +64,10 @@ npm run build
 The static site is written to `dist/`. Asset paths are relative, so it can be
 hosted from any folder. The PDF reader used for blueprints (`pdfjs-dist`) is
 built as separate files that load the first time a PDF is opened.
+
+## Where it is hosted
+
+The built `dist/` folder is served from the `app` folder of the sparkswerks.com
+website on Hostinger (`public_html/app`), so the address is
+https://sparkswerks.com/app/ (sparkswerks.net/app redirects there). The main
+website's own deploy must leave the `app` folder in place.
