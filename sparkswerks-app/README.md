@@ -31,9 +31,19 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
   who a document is billed to (client or contractor).
 - `src/lib/lists.js`: the editable option lists the menus read from.
 - `src/lib/storage.js`: saving to the browser.
+- `src/auth/`: the sign-in screen in front of the app and the account window
+  (change password, sign out, and for administrators the team list).
+- `supabase/`: the accounts side. `migrations/` is the team list table,
+  `functions/team/` adds, removes and resets accounts for administrators.
 
-Data is saved in the browser (localStorage) on the device in use. Nothing is
-sent to a server. See `TODO.md` for what is done and what is next.
+Business data is saved in the browser (localStorage) on the device in use and
+is not sent to a server. Only sign-in goes to a server (Supabase): each person
+has their own email and password, there is no public sign-up, and an
+administrator adds and removes people from the account button in the header.
+The Supabase address and publishable key are read from `.env.production`
+(`VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY`). Build with `VITE_AUTH=off` for a
+copy with no sign-in. The sign-in keeps people out of the app; the app's own
+files hold no business data. See `TODO.md` for what is done and what is next.
 
 ## Run it
 

@@ -6,9 +6,12 @@ import './addons/addons.css';
 import './addons/suite.js';
 import './addons/home-files.js';
 import SparkswerksBusinessSuite from './SparkswerksBusinessSuite.tsx';
+import AuthGate from './auth/AuthGate.jsx';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <SparkswerksBusinessSuite />
+    <AuthGate>
+      <SparkswerksBusinessSuite />
+    </AuthGate>
   </React.StrictMode>
 );

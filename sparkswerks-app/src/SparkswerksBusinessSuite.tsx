@@ -12,6 +12,7 @@ import {
   PenTool, CreditCard, PieChart, Users, ArrowRight, UserPlus, Pencil, Camera
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
+import { AccountButton } from './auth/AuthGate.jsx';
 import { appList } from './lib/lists.js';
 import { DEFAULT_COMPANY, calcTotals, contractorOf, money, todayISO, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
@@ -1166,6 +1167,7 @@ export default function SparkswerksBusinessSuite() {
         <div className="flex items-center gap-2">
           <button onClick={() => setShowHelper(v => !v)} className="hs-headbtn" aria-label="Helper" aria-expanded={showHelper} data-testid="helper-button"><Sparkles size={16} aria-hidden="true"/><span className="hidden lg:inline">Help</span></button>
           <button onClick={() => openSuite('settings')} className="hs-headbtn hs-headicon" aria-label="Settings"><Settings size={16} aria-hidden="true"/></button>
+          <AccountButton className="hs-headbtn hs-headicon" />
           <button onClick={openHomeFiles} className="hs-headbtn" aria-label="Share home files"><Share2 size={16} aria-hidden="true"/><span className="hidden sm:inline">Share</span></button>
           <button onClick={() => openFinancials('clients')} className="flex items-center gap-2 px-3 py-2 bg-yellow-500 hover:bg-yellow-400 text-slate-900 rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
         </div>
