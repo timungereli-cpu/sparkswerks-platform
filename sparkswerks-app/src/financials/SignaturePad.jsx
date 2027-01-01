@@ -88,7 +88,7 @@ export default function SignaturePad({ onAccept, defaultName = '' }) {
           <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Customer signature</span>
           {hasInk && <button type="button" className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-slate-800" onClick={() => canvasRef.current.__clear()}><Eraser size={13} /> Clear</button>}
         </div>
-        <div className="relative border border-dashed border-slate-400 rounded-lg bg-slate-50">
+        <div className="theme-light relative border border-dashed border-slate-400 rounded-lg bg-white">
           <canvas ref={canvasRef} className="block w-full h-36 cursor-crosshair rounded-lg" style={{ touchAction: 'none' }} data-testid="signature-pad" aria-label="Signature box" />
           {!hasInk && <div className="absolute inset-0 flex items-center justify-center pointer-events-none text-sm text-slate-400">Sign here</div>}
         </div>

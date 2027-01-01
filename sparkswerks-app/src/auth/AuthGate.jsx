@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { KeyRound, LogOut, Trash2, UserPlus, UserRound, X } from 'lucide-react';
 import { authConfigured, authOff, authSession, supabase, team } from './supabase.js';
 import { clearSharedCaches } from '../lib/shared.js';
+import logoUrl from '../logo.png';
 
 // The sign-in screen in front of the app, and the account window behind the
 // header's account button. Only people on the team list get in: an account
@@ -33,7 +34,7 @@ const writeCache = (member) => {
 // ---------- small pieces ----------
 
 const inputClass = 'w-full rounded border border-slate-300 bg-white px-3 py-2.5 text-base text-black focus:border-yellow-500 focus:outline-none focus:ring-2 focus:ring-yellow-200';
-const primaryClass = 'w-full rounded bg-yellow-500 px-4 py-2.5 text-sm font-bold text-slate-900 shadow-sm transition hover:bg-yellow-400 disabled:opacity-60';
+const primaryClass = 'w-full rounded bg-blue-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-500 disabled:opacity-60';
 const plainClass = 'rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60';
 
 const Field = ({ label, ...props }) => (
@@ -46,12 +47,12 @@ const Field = ({ label, ...props }) => (
 const Problem = ({ children }) => (children ? <p role="alert" className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{children}</p> : null);
 
 const Shell = ({ title, children }) => (
-  <div className="flex min-h-dvh items-center justify-center bg-slate-900 p-4" style={{ colorScheme: 'light' }}>
+  <div className="flex min-h-dvh items-center justify-center bg-slate-900 p-4">
     <div className="w-full max-w-sm overflow-hidden rounded-xl bg-white shadow-2xl">
-      <div className="flex items-center gap-3 bg-slate-800 px-6 py-5 text-white">
-        <div className="rounded bg-yellow-500 px-2.5 py-1.5 text-lg font-bold text-slate-900" aria-hidden="true">⚡</div>
+      <div className="flex items-center gap-3 bg-slate-800 border-b-2 border-red-500 px-6 py-5 text-white">
+        <img src={logoUrl} alt="" className="h-11 w-11 rounded" />
         <div>
-          <div className="text-lg leading-tight"><span className="font-display font-extrabold uppercase tracking-wide">Spark<span className="text-yellow-500">⚡</span>werks</span> <span className="font-bold">Business</span></div>
+          <div className="text-lg leading-tight"><span className="font-display font-extrabold uppercase tracking-wide"><span className="text-[#3BA0F0]">Spark</span><span className="text-white">⚡</span><span className="text-[#CAD0D1]">werks</span></span> <span className="font-bold">Business</span></div>
           <div className="text-xs text-slate-300">{title}</div>
         </div>
       </div>

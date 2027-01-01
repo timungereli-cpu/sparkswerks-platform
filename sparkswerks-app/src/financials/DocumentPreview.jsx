@@ -32,7 +32,7 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
         <button type="button" className={btn.primary} onClick={print}><Printer size={16} /> Print / save PDF</button>
       </div>
 
-      <div className="print-sheet relative bg-white text-slate-900 max-w-[850px] mx-auto my-4 sm:my-8 p-6 sm:p-12 shadow-2xl text-sm" data-testid="sheet">
+      <div className="print-sheet theme-light relative bg-white text-slate-900 max-w-[850px] mx-auto my-4 sm:my-8 p-6 sm:p-12 shadow-2xl text-sm" data-testid="sheet">
         {isInvoice && (status === 'Paid' || status === 'Void') && (
           <div className={`absolute top-28 right-10 rotate-[-14deg] border-4 rounded px-4 py-1 text-3xl font-black tracking-widest opacity-60 ${status === 'Paid' ? 'border-emerald-600 text-emerald-600' : 'border-slate-500 text-slate-500'}`}>{status.toUpperCase()}</div>
         )}

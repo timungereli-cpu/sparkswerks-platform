@@ -206,7 +206,7 @@ export default function Assistant({ open, onClose, app, view, showToast }) {
   return (
     <aside className="no-print fixed z-[70] inset-0 sm:inset-auto sm:top-16 sm:right-0 sm:bottom-0 sm:w-[26rem] bg-slate-50 sm:border-l border-slate-300 shadow-2xl flex flex-col animate-in fade-in" role="dialog" aria-label="Helper" style={{ colorScheme: 'light' }} data-testid="helper">
       <header className="shrink-0 bg-slate-900 text-white px-3 py-2.5 flex items-center gap-2">
-        <span className="bg-yellow-500 text-slate-900 rounded p-1.5"><Sparkles size={16} aria-hidden="true" /></span>
+        <span className="bg-yellow-500 text-night rounded p-1.5"><Sparkles size={16} aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
           <div className="font-bold text-sm leading-tight">Helper</div>
           <div className="text-[11px] text-slate-300 truncate" data-testid="helper-status">{link === undefined ? 'Connecting to Claude…' : ready ? 'Ask how to do something, or tell it what to enter' : 'Built-in guide'}</div>

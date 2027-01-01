@@ -63,7 +63,7 @@ export default function InspectionReport({ inspection, client, clients, company,
         </span>
       </div>
 
-      <div className="print-sheet bg-white text-slate-900 max-w-[850px] mx-auto my-4 sm:my-8 p-6 sm:p-12 shadow-2xl text-sm" data-testid="inspection-sheet">
+      <div className="print-sheet theme-light bg-white text-slate-900 max-w-[850px] mx-auto my-4 sm:my-8 p-6 sm:p-12 shadow-2xl text-sm" data-testid="inspection-sheet">
         <div className="flex flex-col sm:flex-row justify-between gap-6 pb-6 border-b-2 border-slate-800">
           <div>
             <div className="text-2xl font-bold">{company.name || 'Your company'}</div>

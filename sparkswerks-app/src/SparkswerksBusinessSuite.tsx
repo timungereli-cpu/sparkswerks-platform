@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { 
   Trash2, Save, Upload, MousePointer, Square, RotateCw, Undo, Redo, 
-  Sparkles, X, MessageSquare, Loader2, ShieldCheck, Mail, Edit3, Send, 
+  Sparkles, Moon, X, MessageSquare, Loader2, ShieldCheck, Mail, Edit3, Send, 
   Terminal, Zap, FileText, TrendingUp, FileCheck, ListTodo, Lightbulb, 
   Tag, Activity, Cable, ClipboardList, Leaf, BookOpen, Power, Box, 
   Scale, Wrench, Hammer, ClipboardCheck, DollarSign, MessageCircle, 
@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
 import { AccountButton, useAuth } from './auth/AuthGate.jsx';
+import logoUrl from './logo.png';
+import { toggleTheme, useTheme } from './lib/theme.js';
 import { dismissSyncProblem, sharedOn, useSharedState, useSyncStatus } from './lib/shared.js';
 import { appList } from './lib/lists.js';
 import { DEFAULT_COMPANY, calcTotals, contractorOf, money, todayISO, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
@@ -159,6 +161,7 @@ export default function SparkswerksBusinessSuite() {
   const auth = useAuth();
   const canEditItems = !auth || auth.member.role === 'admin';
   const sync = useSyncStatus();
+  const theme = useTheme();
   useEffect(() => { if (sync.problem) { setNotification(sync.problem); dismissSyncProblem(); } }, [sync.problem]);
   
   // Project State (Shared)
@@ -732,7 +735,7 @@ export default function SparkswerksBusinessSuite() {
                   <h3 className="font-bold text-xl mb-1">Upgrade to Pro</h3>
                   <p className="text-slate-300 text-sm">Get unlimited invoices and AI features.</p>
               </div>
-              <button className="shrink-0 bg-yellow-500 text-slate-900 px-6 py-2 rounded-lg font-bold hover:bg-yellow-400 transition shadow-lg">Subscribe $29/mo</button>
+              <button className="shrink-0 bg-yellow-500 text-night px-6 py-2 rounded-lg font-bold hover:bg-yellow-400 transition shadow-lg">Subscribe $29/mo</button>
           </div>
       </div>
   );
@@ -1051,7 +1054,7 @@ export default function SparkswerksBusinessSuite() {
                 ref={canvasRef}
                 width="100%" height="100%" 
                 onPointerDown={handleStart} onPointerMove={handleMove} onPointerUp={handleEnd} onPointerCancel={handleEnd}
-                className={`w-full h-full touch-none ${isPanning ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                className={`theme-light bg-white w-full h-full touch-none ${isPanning ? 'cursor-grab active:cursor-grabbing' : ''}`}
             >
                 <pattern id="grid" width={GRID_SIZE * scale} height={GRID_SIZE * scale} patternUnits="userSpaceOnUse">
                     <path d={`M ${GRID_SIZE * scale} 0 L 0 0 0 ${GRID_SIZE * scale}`} fill="none" stroke="#E5E7EB" strokeWidth="1"/>
@@ -1136,16 +1139,16 @@ export default function SparkswerksBusinessSuite() {
   );
 
   return (
-    <div className="app-root flex flex-col h-dvh bg-slate-50 text-black font-sans overflow-hidden" style={{ colorScheme: 'light' }}>
+    <div className="app-root flex flex-col h-dvh bg-slate-50 text-black font-sans overflow-hidden" >
       {notification && <Toast message={notification} onClose={() => setNotification(null)} />}
 
       {/* GLOBAL HEADER */}
-      <header className="no-print h-16 bg-slate-900 text-white flex items-center justify-between px-4 shadow-md z-30 shrink-0">
+      <header className="no-print h-16 bg-slate-900 border-b-2 border-red-500 text-white flex items-center justify-between px-4 shadow-md z-30 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="bg-yellow-500 px-2.5 py-1.5 rounded text-slate-900 font-bold text-lg hidden sm:block" aria-hidden="true">⚡</div>
+          <img src={logoUrl} alt="" className="h-10 w-10 rounded hidden sm:block" />
           <div className="flex flex-col">
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView('dashboard')}>
-              <span className="text-lg"><span className="font-display font-extrabold uppercase tracking-wide">Spark<span className="text-yellow-500">⚡</span>werks</span> <span className="font-bold">Business</span></span>
+              <span className="text-lg"><span className="font-display font-extrabold uppercase tracking-wide"><span className="text-[#3BA0F0]">Spark</span><span className="text-white">⚡</span><span className="text-[#CAD0D1]">werks</span></span> <span className="font-bold">Business</span></span>
             </div>
             <span className="text-[10px] text-slate-400">Suite v4.0 · {!storageAvailable ? 'Not saving: browser storage is off' : !sharedOn ? 'Saved on this device' : sync.pending ? `${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting to send` : sync.offline ? 'Offline: working from this device' : 'Shared data up to date'}</span>
           </div>
@@ -1162,9 +1165,10 @@ export default function SparkswerksBusinessSuite() {
         <div className="flex items-center gap-2">
           <button onClick={() => setShowHelper(v => !v)} className="hs-headbtn" aria-label="Helper" aria-expanded={showHelper} data-testid="helper-button"><Sparkles size={16} aria-hidden="true"/><span className="hidden lg:inline">Help</span></button>
           <button onClick={() => openSuite('settings')} className="hs-headbtn hs-headicon" aria-label="Settings"><Settings size={16} aria-hidden="true"/></button>
+          <button onClick={toggleTheme} className="hs-headbtn hs-headicon" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} data-testid="theme-button">{theme === 'dark' ? <Sun size={16} aria-hidden="true"/> : <Moon size={16} aria-hidden="true"/>}</button>
           <AccountButton className="hs-headbtn hs-headicon" />
           <button onClick={openHomeFiles} className="hs-headbtn" aria-label="Share home files"><Share2 size={16} aria-hidden="true"/><span className="hidden sm:inline">Share</span></button>
-          <button onClick={() => openFinancials('clients')} className="flex items-center gap-2 px-3 py-2 bg-yellow-500 hover:bg-yellow-400 text-slate-900 rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
+          <button onClick={() => openFinancials('clients')} className="flex items-center gap-2 px-3 py-2 bg-red-600 hover:bg-red-500 text-white rounded text-sm font-bold shadow-sm transition"><Users size={16}/> <span className="hidden sm:inline">Clients</span></button>
         </div>
       </header>
 

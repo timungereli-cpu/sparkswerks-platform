@@ -17,7 +17,7 @@ h4,
   font-family: Archivo, system-ui, sans-serif;
 }
 
-/* The app has a light design only; keep form fields and default text light in dark mode. */
+/* Light unless `:root.dark` is set (see src/lib/theme.js and tailwind.config.js). */
 :root {
   color-scheme: light;
 }
