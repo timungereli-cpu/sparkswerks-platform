@@ -244,6 +244,8 @@ export const normalizeClient = (c) => ({
   terms: c.terms || '',
   taxExempt: !!c.taxExempt,
   notes: c.notes || '',
+  // Where the record came from, when it was copied in from another system.
+  ...(c.hf ? { hf: c.hf } : {}),
   followUp: c.followUp || '',
   activity: Array.isArray(c.activity) ? c.activity : [],
   createdAt: c.createdAt || todayISO(),
@@ -291,6 +293,8 @@ const normalizeLine = (l) => ({
   rate: l.rate ?? 0,
   taxable: !!l.taxable,
   ...memberRates(l),
+  // A text row is a heading or a note between priced lines: no quantity, no price.
+  ...(l.kind === 'text' ? { kind: 'text', sub: !!l.sub, qty: 0, rate: 0, taxable: false } : {}),
 });
 
 // First-version documents had a client name, a locale date string, and a flat

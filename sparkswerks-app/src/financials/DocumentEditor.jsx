@@ -207,7 +207,10 @@ export default function DocumentEditor({
               <Field label="Job site">
                 <textarea className={inputCls} rows={3} value={draft.jobAddress || ''} onChange={(e) => set({ jobAddress: e.target.value })} placeholder="Where the work is done" />
               </Field>
-              <Field label="Job name" className="sm:col-span-2">
+              <Field label="PO number">
+                <input className={inputCls} value={draft.poNumber || ''} onChange={(e) => set({ poNumber: e.target.value })} placeholder="Optional" />
+              </Field>
+              <Field label="Job name">
                 <input className={inputCls} value={draft.title || ''} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Kitchen remodel rough-in" />
               </Field>
             </div>
@@ -316,7 +319,12 @@ export default function DocumentEditor({
               <div>Product / service</div><div>Description</div><div className="text-center">Qty</div><div className="text-right">Standard rate</div><div className="text-right">Amount</div><div className="text-center">Tax</div><div />
             </div>
             {draft.lines.length === 0 && <p className="text-center text-slate-400 italic py-8 px-4">No line items yet. Click a price above, or add a blank line for work that is not in the book.</p>}
-            {draft.lines.map((l, idx) => (
+            {draft.lines.map((l, idx) => l.kind === 'text' ? (
+              <div key={l.id} className="flex items-start gap-2 px-3 md:px-4 py-2 border-t border-slate-100" data-testid="text-line">
+                <input className={`${cellCls} ${l.sub ? 'ml-4 text-slate-600' : 'font-bold'}`} value={l.name} onChange={(e) => updateLine(l.id, { name: e.target.value })} placeholder={l.sub ? 'Note' : 'Heading'} aria-label={`Line ${idx + 1} ${l.sub ? 'note' : 'heading'}`} disabled={locked} />
+                <button type="button" className="p-1.5 text-red-400 hover:text-red-600 disabled:opacity-40" onClick={() => setLines((lines) => lines.filter((x) => x.id !== l.id))} aria-label={`Remove line ${idx + 1}`} disabled={locked}><Trash2 size={16} /></button>
+              </div>
+            ) : (
               <div key={l.id} className={`${LINE_GRID} items-start px-3 md:px-4 py-3 md:py-2 border-t border-slate-100`} data-testid="line">
                 <div className="col-span-12 md:col-auto">
                   <input className={`${cellCls} font-bold`} list={listId} value={l.name} onChange={(e) => onLineName(l, e.target.value)} placeholder="Item name" aria-label={`Line ${idx + 1} item`} disabled={locked} />
@@ -353,6 +361,7 @@ export default function DocumentEditor({
             <datalist id={listId}>{items.filter((i) => i.active).map((i) => <option key={i.id} value={i.name} />)}</datalist>
             <div className="flex flex-wrap gap-2 px-3 md:px-4 py-3 border-t border-slate-100 bg-slate-50">
               <button type="button" className={btn.small} onClick={() => setLines((lines) => [...lines, blankLine()])} disabled={locked}><Plus size={14} /> Add a custom line</button>
+              <button type="button" className={btn.small} onClick={() => setLines((lines) => [...lines, { id: uid('ln'), kind: 'text', sub: false, itemId: '', name: '', description: '', qty: 0, rate: 0, taxable: false }])} disabled={locked}><Plus size={14} /> Add a heading</button>
               {draft.lines.length > 0 && <button type="button" className={btn.small} onClick={() => setLines(() => [])} disabled={locked}>Clear all lines</button>}
             </div>
           </div>

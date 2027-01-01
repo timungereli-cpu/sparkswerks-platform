@@ -63,6 +63,7 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
                 ) : (
                   <tr><td className="pr-4 text-slate-500">Valid until</td><td>{formatDate(doc.expires)}</td></tr>
                 )}
+                {doc.poNumber && <tr><td className="pr-4 text-slate-500">PO</td><td>{doc.poNumber}</td></tr>}
                 {(!isInvoice || t.tier !== 'standard') && <tr><td className="pr-4 text-slate-500">Rate tier</td><td>{TIERS[t.tier].name}</td></tr>}
               </tbody>
             </table>
@@ -94,7 +95,11 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
             </tr>
           </thead>
           <tbody>
-            {doc.lines.map((l) => (
+            {doc.lines.map((l) => l.kind === 'text' ? (
+              <tr key={l.id} className="align-top">
+                <td colSpan={4} className={l.sub ? 'px-2 pl-6 pb-1 text-slate-600' : 'p-2 pl-3 pb-0.5 font-bold'}>{l.name}</td>
+              </tr>
+            ) : (
               <tr key={l.id} className="border-b border-slate-200 align-top">
                 <td className="p-2 pl-3">
                   <div className="font-bold">{l.name}{l.taxable && num(doc.taxRate) ? <span className="font-normal text-slate-400"> *</span> : null}</div>
