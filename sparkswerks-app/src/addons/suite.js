@@ -7,6 +7,8 @@
 //   window.__ssw      current app data and setters (set in SparkswerksBusinessSuite.tsx)
 //   window.__sswList  editable option lists (see src/lib/lists.js)
 // It must load before the React app; src/main.jsx imports it first.
+import { plainCollection, sharedOn } from '../lib/shared.js';
+
 (function(){
 'use strict';
 /* ---------- storage ---------- */
@@ -142,8 +144,16 @@ window.__sswList=function(key,def){
   return s;
 };
 window.__sswList('fixtureTypes',['3" Recess','4" Recess','6" Recess','Eyeball','Specialty','Lamp']);
-var worksheets=rd(WKEY);if(!Array.isArray(worksheets))worksheets=[];
-function saveWs(){wr(WKEY,worksheets)}
+// Worksheets are shared between devices when sign-in is on (see src/lib/shared.js);
+// otherwise they stay on this device.
+var wsStore=null,worksheets;
+if(sharedOn){
+  // A fresh copy from the server replaces the list. The list view redraws; an open
+  // worksheet is left alone so typing is not interrupted.
+  wsStore=plainCollection('worksheets',function(rows){worksheets=rows;if(typeof st!=='undefined'&&st&&st.open&&!st.wsId&&st.view==='worksheets'&&typeof render==='function')render()});
+  worksheets=wsStore.get();
+}else{worksheets=rd(WKEY);if(!Array.isArray(worksheets))worksheets=[]}
+function saveWs(){if(wsStore)wsStore.set(worksheets);else wr(WKEY,worksheets)}
 function tpl(id){return settings.templates[id]||settings.templates.electrical}
 function tplList(){return Object.keys(settings.templates).map(function(k){return settings.templates[k]})}
 

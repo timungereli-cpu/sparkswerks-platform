@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const [, , inFile, outFile] = process.argv;
 const src = JSON.parse(readFileSync(inFile, 'utf8'));
+src.customers ||= []; src.contractors ||= []; src.documents ||= []; src.worksheets ||= [];
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
 const round2 = (n) => Math.round(n * 100 + 1e-7) / 100;
 const text = (v) => String(v ?? '').trim();
@@ -104,7 +105,37 @@ src.documents.forEach((d) => {
   invoices.push({ ...base, terms: 'custom', dueDate: day(d.due_date) || base.date, status: 'Open', estimateId: '', payments });
 });
 
+// Worksheets. Housefilez and the suite share the same item and material layout.
+// Photos and receipts stay in Housefilez storage; their locations are kept on the
+// record (`hf.photos`, `hf.receipts`) so they can be brought over later.
+const worksheets = src.worksheets.map((w) => {
+  const crew = Array.isArray(w.crew) ? w.crew : [];
+  const stored = (list) => (Array.isArray(list) ? list : []).filter((p) => p && p !== 'inline');
+  const pictures = (Array.isArray(w.photos) ? w.photos.length : 0);
+  const receipts = (Array.isArray(w.receipts) ? w.receipts.length : 0);
+  return {
+    id: `hf_${w.id}`, templateId: 'electrical', po: text(w.po_number), date: day(w.work_date),
+    start: text(w.start_time), finish: text(w.finish_time), noLunch: !!w.no_lunch, crew: String(1 + crew.length),
+    tech: text(w.assignee) || text(w.created_by_name),
+    clientId: w.customer_id ? `hf_${w.customer_id}` : '', clientName: text(w.customer_name), workType: text(w.work_type),
+    items: (Array.isArray(w.items) ? w.items : []).map((i) => ({ item: text(i.item), subType: text(i.subType), subType2: text(i.subType2), action: text(i.action), qty: text(i.qty) || '1', location: text(i.location), desc: text(i.desc) })),
+    materials: Array.isArray(w.materials) ? w.materials : [],
+    statuses: (Array.isArray(w.statuses) ? w.statuses : []).map(text).filter(Boolean),
+    notes: lines(w.notes,
+      w.contractor_name && `Contractor: ${text(w.contractor_name)}`,
+      crew.length && `Crew: ${crew.map((c) => `${text(c.name)}${c.startTime ? ` (${c.startTime}–${c.finishTime || ''})` : ''}`).join(', ')}`,
+      (w.tags || []).length && `Tags: ${w.tags.join(', ')}`,
+      w.template_name && w.template_name !== 'Electrical Daily Worksheet' && `Housefilez worksheet type: ${text(w.template_name)}`,
+      (pictures || receipts) && `${pictures} photo${pictures === 1 ? '' : 's'} and ${receipts} receipt${receipts === 1 ? '' : 's'} are in Housefilez.`),
+    rate: text(w.labor_rate), status: w.status === 'filed' ? 'filed' : 'draft', createdAt: text(w.created_at),
+    ...(w.status === 'filed' ? { filedAt: text(w.created_at) } : {}),
+    ...(w.invoice_id ? { invoiceId: `hf_${w.invoice_id}`, invoiceNumber: text(w.invoice_number) } : {}),
+    hf: { source: 'housefilez', table: 'worksheets', id: w.id, laborMinutes: w.labor_minutes || 0, photos: stored(w.photos), receipts: stored(w.receipts) },
+  };
+});
+
 const rows = [
+  ...worksheets.map((data) => ({ collection: 'worksheets', id: data.id, data })),
   ...clients.map((data) => ({ collection: 'clients', id: data.id, data })),
   ...estimates.map((data) => ({ collection: 'estimates', id: data.id, data })),
   ...invoices.map((data) => ({ collection: 'invoices', id: data.id, data })),
@@ -116,5 +147,8 @@ console.log(JSON.stringify({
   filedUnderContractor: clients.filter((c) => c.contractorId).length, billedViaContractor: clients.filter((c) => c.contractorId && c.billContractor).length,
   estimates: estimates.length, invoices: invoices.length, ...check, outstanding: round2(check.invoiced - check.paid),
   unpaidInvoices: invoices.filter((i) => i.payments.length === 0).length, docsWithoutClient: [...estimates, ...invoices].filter((d) => !d.clientId).length,
-  kb: { clients: size('clients'), estimates: size('estimates'), invoices: size('invoices') },
+  worksheets: worksheets.length, worksheetsFiled: worksheets.filter((w) => w.status === 'filed').length, worksheetsInvoiced: worksheets.filter((w) => w.invoiceId).length, worksheetsWithCustomer: worksheets.filter((w) => w.clientId).length,
+  worksheetItems: worksheets.reduce((n, w) => n + w.items.length, 0), worksheetMaterials: worksheets.reduce((n, w) => n + w.materials.length, 0),
+  worksheetPhotosLeft: worksheets.reduce((n, w) => n + w.hf.photos.length, 0), worksheetReceiptsLeft: worksheets.reduce((n, w) => n + w.hf.receipts.length, 0),
+  kb: { clients: size('clients'), estimates: size('estimates'), invoices: size('invoices'), worksheets: size('worksheets') },
 }, null, 1));

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { KeyRound, LogOut, Trash2, UserPlus, UserRound, X } from 'lucide-react';
 import { authConfigured, authOff, authSession, supabase, team } from './supabase.js';
-import { clearSharedCaches } from '../lib/shared.js';
+import { clearSharedCaches, sharedSignedIn } from '../lib/shared.js';
 import logoUrl from '../logo.png';
 
 // The sign-in screen in front of the app, and the account window behind the
@@ -333,6 +333,8 @@ export default function AuthGate({ children }) {
   }, []);
 
   authSession.member = member || null;
+  const memberId = member ? member.user_id : null;
+  useEffect(() => { if (memberId) sharedSignedIn(); }, [memberId]);
 
   if (authOff) return children;
   if (!authConfigured) return <Message title="Sign-in is not set up"><p>This copy of the app was built without its sign-in settings, so it cannot be opened. Rebuild it with the Supabase address and key in place.</p></Message>;
