@@ -70,7 +70,7 @@ function total(d){var f=app().calc;try{if(typeof f==='function')return f(d)}catc
 
 /* ---------- section renderers (what a recipient sees) ---------- */
 /* Black is what the plan showed originally; red is a correction or add-on. */
-function markColor(e){var m=app().markColors||{original:'#111827',change:'#DC2626'};return e&&e.mark==='change'?m.change:m.original}
+function markColor(e){var m=app().markColors||{original:'#111827',change:'#C0202E'};return e&&e.mark==='change'?m.change:m.original}
 function planSvg(els,bp){
   var xs=[],ys=[];
   els.forEach(function(e){if(e.type==='device'){xs.push(e.x);ys.push(e.y)}else{xs.push(e.x1,e.x2);ys.push(e.y1,e.y2)}});

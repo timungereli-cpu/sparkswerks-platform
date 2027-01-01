@@ -1142,10 +1142,10 @@ export default function SparkswerksBusinessSuite() {
       {/* GLOBAL HEADER */}
       <header className="no-print h-16 bg-slate-900 text-white flex items-center justify-between px-4 shadow-md z-30 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="bg-yellow-500 p-2 rounded text-slate-900 font-bold hidden sm:block">SB</div>
+          <div className="bg-yellow-500 px-2.5 py-1.5 rounded text-slate-900 font-bold text-lg hidden sm:block" aria-hidden="true">⚡</div>
           <div className="flex flex-col">
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView('dashboard')}>
-              <span className="font-bold text-lg">Spark⚡werks Business</span>
+              <span className="text-lg"><span className="font-display font-extrabold uppercase tracking-wide">Spark<span className="text-yellow-500">⚡</span>werks</span> <span className="font-bold">Business</span></span>
             </div>
             <span className="text-[10px] text-slate-400">Suite v4.0 · {!storageAvailable ? 'Not saving: browser storage is off' : !sharedOn ? 'Saved on this device' : sync.pending ? `${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting to send` : sync.offline ? 'Offline: working from this device' : 'Shared data up to date'}</span>
           </div>
@@ -1156,7 +1156,7 @@ export default function SparkswerksBusinessSuite() {
             <button onClick={() => setCurrentView('dashboard')} className={`px-4 py-1.5 rounded text-xs font-bold transition ${currentView === 'dashboard' ? 'bg-slate-600 text-white' : 'text-slate-400 hover:text-white'}`}>Hub</button>
             <button onClick={() => setCurrentView('planner')} className={`px-4 py-1.5 rounded text-xs font-bold transition ${currentView === 'planner' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}>Planner</button>
             <button onClick={() => setCurrentView('financials')} className={`px-4 py-1.5 rounded text-xs font-bold transition ${currentView === 'financials' ? 'bg-green-600 text-white' : 'text-slate-400 hover:text-white'}`}>Financials</button>
-            <button onClick={() => setCurrentView('operations')} className={`px-4 py-1.5 rounded text-xs font-bold transition ${currentView === 'operations' ? 'bg-orange-600 text-white' : 'text-slate-400 hover:text-white'}`}>Operations</button>
+            <button onClick={() => setCurrentView('operations')} className={`px-4 py-1.5 rounded text-xs font-bold transition ${currentView === 'operations' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}>Operations</button>
         </div>
 
         <div className="flex items-center gap-2">

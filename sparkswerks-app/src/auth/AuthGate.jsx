@@ -49,9 +49,9 @@ const Shell = ({ title, children }) => (
   <div className="flex min-h-dvh items-center justify-center bg-slate-900 p-4" style={{ colorScheme: 'light' }}>
     <div className="w-full max-w-sm overflow-hidden rounded-xl bg-white shadow-2xl">
       <div className="flex items-center gap-3 bg-slate-800 px-6 py-5 text-white">
-        <div className="rounded bg-yellow-500 p-2 font-bold text-slate-900">SB</div>
+        <div className="rounded bg-yellow-500 px-2.5 py-1.5 text-lg font-bold text-slate-900" aria-hidden="true">⚡</div>
         <div>
-          <div className="text-lg font-bold leading-tight">Spark⚡werks Business</div>
+          <div className="text-lg leading-tight"><span className="font-display font-extrabold uppercase tracking-wide">Spark<span className="text-yellow-500">⚡</span>werks</span> <span className="font-bold">Business</span></div>
           <div className="text-xs text-slate-300">{title}</div>
         </div>
       </div>
@@ -222,7 +222,7 @@ const TeamList = ({ me }) => {
         </ul>
       )}
       <Problem>{problem}</Problem>
-      {note && <p role="status" className="rounded bg-green-50 px-3 py-2 text-sm text-green-800">{note}</p>}
+      {note && <p role="status" className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{note}</p>}
 
       <form onSubmit={add} className="space-y-3 rounded border border-slate-200 bg-slate-50 p-3">
         <div className="flex items-center gap-2 text-sm font-bold text-slate-900"><UserPlus size={16} aria-hidden="true" /> Add a technician</div>
@@ -261,7 +261,7 @@ const AccountWindow = ({ me, onClose, signOut }) => {
             <button type="button" className={plainClass} onClick={() => { setChanging((v) => !v); setSaved(false); }}><span className="flex items-center gap-2"><KeyRound size={15} aria-hidden="true" /> Change password</span></button>
             <button type="button" className={plainClass} onClick={signOut}><span className="flex items-center gap-2"><LogOut size={15} aria-hidden="true" /> Sign out</span></button>
           </div>
-          {saved && <p role="status" className="rounded bg-green-50 px-3 py-2 text-sm text-green-800">Password changed.</p>}
+          {saved && <p role="status" className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Password changed.</p>}
           {changing && <NewPasswordForm onSaved={() => { setChanging(false); setSaved(true); }} />}
           {me.role === 'admin' && <TeamList me={me} />}
           <p className="text-xs text-slate-500">Signing out does not remove the work saved on this device.</p>

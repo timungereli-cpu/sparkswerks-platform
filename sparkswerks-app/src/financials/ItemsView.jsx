@@ -77,7 +77,7 @@ export default function ItemsView({ items, setItems, showToast, canEdit = true }
                   <td className="p-3 min-w-[200px]">
                     {canEdit ? <button type="button" className="font-bold text-slate-800 hover:text-green-700 text-left" onClick={() => setEditing(i)}>{i.name}</button> : <span className="font-bold text-slate-800">{i.name}</span>}
                     {(i.category || i.group || i.sku || i.description) && <div className="text-xs text-slate-500">{[i.category, i.group, i.sku, i.description].filter(Boolean).join(' · ')}</div>}
-                    {i.memberRate != null && <div className="text-xs text-green-700">Fire Shield members: {money(i.memberRate)} fixed{i.memberRateInferno != null ? `, Inferno ${money(i.memberRateInferno)}` : ''}</div>}
+                    {i.memberRate != null && <div className="text-xs text-emerald-700">Fire Shield members: {money(i.memberRate)} fixed{i.memberRateInferno != null ? `, Inferno ${money(i.memberRateInferno)}` : ''}</div>}
                   </td>
                   <td className="p-3 whitespace-nowrap text-slate-600">{i.type}</td>
                   <td className="p-3 text-right whitespace-nowrap font-bold">{money(i.rate)}<span className="font-normal text-slate-400"> / {i.unit}</span></td>

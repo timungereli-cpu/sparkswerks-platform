@@ -8,6 +8,15 @@ body,
   height: 100%;
 }
 
+/* Company typefaces: Archivo for headings, Source Sans 3 for text, IBM Plex Mono where used. */
+h1,
+h2,
+h3,
+h4,
+.hs-title {
+  font-family: Archivo, system-ui, sans-serif;
+}
+
 /* The app has a light design only; keep form fields and default text light in dark mode. */
 :root {
   color-scheme: light;

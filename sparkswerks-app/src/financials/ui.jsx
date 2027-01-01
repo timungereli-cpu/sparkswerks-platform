@@ -30,9 +30,9 @@ export const Check = ({ label, checked, onChange, className = '' }) => (
 );
 
 const BADGE = {
-  Paid: 'bg-green-100 text-green-800',
-  Accepted: 'bg-green-100 text-green-800',
-  Active: 'bg-green-100 text-green-800',
+  Paid: 'bg-emerald-100 text-emerald-800',
+  Accepted: 'bg-emerald-100 text-emerald-800',
+  Active: 'bg-emerald-100 text-emerald-800',
   Open: 'bg-blue-100 text-blue-800',
   Pending: 'bg-blue-100 text-blue-800',
   Partial: 'bg-amber-100 text-amber-800',

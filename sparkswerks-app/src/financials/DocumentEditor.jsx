@@ -183,7 +183,7 @@ export default function DocumentEditor({
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-6xl mx-auto p-3 sm:p-6 space-y-4">
           {draft.status === 'Void' && <div className="bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-3">This invoice is void. It is kept for your records and no longer counts toward any balance.</div>}
-          {signed && <div className="flex items-center gap-2 bg-green-100 text-green-900 text-sm font-medium rounded-lg px-4 py-3" data-testid="signed-banner"><Lock size={16} className="shrink-0" /> Signed by {draft.signature.name} on {draft.signature.atText}. This estimate is locked.</div>}
+          {signed && <div className="flex items-center gap-2 bg-emerald-100 text-emerald-900 text-sm font-medium rounded-lg px-4 py-3" data-testid="signed-banner"><Lock size={16} className="shrink-0" /> Signed by {draft.signature.name} on {draft.signature.atText}. This estimate is locked.</div>}
 
           <fieldset disabled={signed} className="space-y-4 min-w-0 border-0 p-0 m-0">
 
@@ -370,7 +370,7 @@ export default function DocumentEditor({
 
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 text-sm">
               <div className="flex justify-between py-1.5"><span className="text-slate-600">Subtotal at standard rates</span><span className="font-bold" data-testid="subtotal">{money(totals.subtotal)}</span></div>
-              {totals.memberDiscount !== 0 && <div className="flex justify-between py-1.5 text-green-700"><span>{TIERS[tier].name} discount</span><span className="font-bold" data-testid="member-discount">{money(-totals.memberDiscount)}</span></div>}
+              {totals.memberDiscount !== 0 && <div className="flex justify-between py-1.5 text-emerald-700"><span>{TIERS[tier].name} discount</span><span className="font-bold" data-testid="member-discount">{money(-totals.memberDiscount)}</span></div>}
               <div className="flex items-center justify-between gap-2 py-1.5">
                 <div className="flex items-center gap-2">
                   <span className="text-slate-600">Discount</span>
@@ -387,7 +387,7 @@ export default function DocumentEditor({
                   <input type="checkbox" className="h-4 w-4 accent-green-600" checked={!!draft.dispatchCredit} onChange={(e) => set({ dispatchCredit: e.target.checked })} disabled={locked} aria-label="Credit the dispatch fee" />
                   <span>Credit the {money(DISPATCH_FEE)} dispatch fee{draft.dispatchCredit && !totals.dispatchCreditOk ? <span className="text-slate-400"> (needs {money(DISPATCH_CREDIT_MIN)} or more)</span> : null}</span>
                 </label>
-                <span className={`font-bold ${totals.dispatchCredit ? 'text-green-700' : ''}`} data-testid="dispatch-credit">{money(-totals.dispatchCredit)}</span>
+                <span className={`font-bold ${totals.dispatchCredit ? 'text-emerald-700' : ''}`} data-testid="dispatch-credit">{money(-totals.dispatchCredit)}</span>
               </div>
               <div className="flex items-center justify-between gap-2 py-1.5">
                 <div className="flex items-center gap-2">
@@ -400,13 +400,13 @@ export default function DocumentEditor({
               <div className="text-xs text-slate-400 text-right pb-1">Taxed on {money(totals.taxable)} of ticked lines, after discount</div>
               <div className="flex justify-between py-2 border-t border-slate-200 text-base"><span className="font-bold text-slate-800">Total</span><span className="font-bold" data-testid="total">{money(totals.total)}</span></div>
               {blazeSaving >= BLAZE_MONTHLY && (
-                <div className="mt-2 bg-green-50 border-l-2 border-green-600 px-3 py-2 text-slate-700" data-testid="blaze-prompt">Fire Shield <b className="text-green-700">Blaze</b> would take <b className="text-green-700">{money(blazeSaving)}</b> off this quote today — more than the {money(BLAZE_MONTHLY)} monthly membership, and the dispatch fee is waived from the next visit on.</div>
+                <div className="mt-2 bg-emerald-50 border-l-2 border-emerald-600 px-3 py-2 text-slate-700" data-testid="blaze-prompt">Fire Shield <b className="text-emerald-700">Blaze</b> would take <b className="text-emerald-700">{money(blazeSaving)}</b> off this quote today — more than the {money(BLAZE_MONTHLY)} monthly membership, and the dispatch fee is waived from the next visit on.</div>
               )}
 
               {isInvoice && (
                 <>
                   <div className="flex justify-between py-1.5"><span className="text-slate-600">Payments received</span><span className="font-bold" data-testid="paid">{money(-totals.paid)}</span></div>
-                  <div className="flex justify-between py-2 border-t border-slate-200 text-base"><span className="font-bold text-slate-800">Balance due</span><span className={`font-bold ${totals.balance > 0 ? 'text-red-600' : 'text-green-600'}`} data-testid="balance">{money(totals.balance)}</span></div>
+                  <div className="flex justify-between py-2 border-t border-slate-200 text-base"><span className="font-bold text-slate-800">Balance due</span><span className={`font-bold ${totals.balance > 0 ? 'text-red-600' : 'text-emerald-600'}`} data-testid="balance">{money(totals.balance)}</span></div>
                   {livePayments.length > 0 && (
                     <ul className="mt-3 border border-slate-200 rounded-lg divide-y divide-slate-100">
                       {livePayments.map((p) => (

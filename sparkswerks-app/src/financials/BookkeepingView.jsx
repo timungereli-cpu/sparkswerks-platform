@@ -28,8 +28,8 @@ export default function BookkeepingView({ entries, setEntries, invoices, clients
       <h2 className="text-2xl font-bold text-slate-800">Bookkeeping</h2>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-green-100 p-5 rounded-xl border border-green-200">
-          <h3 className="text-green-800 text-xs font-bold uppercase mb-1">Total income</h3>
-          <p className="text-3xl font-bold text-green-900" data-testid="bk-income">{money(income)}</p>
+          <h3 className="text-emerald-800 text-xs font-bold uppercase mb-1">Total income</h3>
+          <p className="text-3xl font-bold text-emerald-900" data-testid="bk-income">{money(income)}</p>
         </div>
         <div className="bg-red-100 p-5 rounded-xl border border-red-200">
           <h3 className="text-red-800 text-xs font-bold uppercase mb-1">Total expenses</h3>
