@@ -10,6 +10,9 @@ const key = import.meta.env.VITE_SUPABASE_KEY;
 export const authOff = import.meta.env.VITE_AUTH === 'off' || (import.meta.env.DEV && !(url && key));
 export const authConfigured = !!(url && key);
 
+// Who is signed in, for code outside React (the shared-data layer).
+export const authSession = { member: null };
+
 export const supabase = authConfigured && !authOff ? createClient(url, key) : null;
 
 // Calls the `team` edge function. Resolves its JSON, or { error } with a message to show.

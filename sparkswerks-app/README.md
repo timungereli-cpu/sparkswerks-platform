@@ -31,13 +31,25 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
   who a document is billed to (client or contractor).
 - `src/lib/lists.js`: the editable option lists the menus read from.
 - `src/lib/storage.js`: saving to the browser.
+- `src/lib/shared.js`: the shared data (price list, clients, estimates,
+  invoices): device copy, outbox and refresh from the database.
+- Estimates carry a Fire Shield tier (per-line member pricing), the dispatch
+  fee credit and an on-the-spot customer signature that locks them
+  (`src/lib/finance.js`, `src/financials/DocumentEditor.jsx`,
+  `src/financials/SignaturePad.jsx`).
 - `src/auth/`: the sign-in screen in front of the app and the account window
   (change password, sign out, and for administrators the team list).
 - `supabase/`: the accounts side. `migrations/` is the team list table,
   `functions/team/` adds, removes and resets accounts for administrators.
 
-Business data is saved in the browser (localStorage) on the device in use and
-is not sent to a server. Only sign-in goes to a server (Supabase): each person
+The price list, clients, estimates and invoices are shared: they live in the
+Supabase database (`records` table, see `supabase/migrations/`), load only
+after sign-in, and are kept in step on every device by `src/lib/shared.js`,
+which also lets the app work with no signal and send changes later. Only an
+administrator can change the price list. The price book itself is never in
+this repository or in the built files. Plans, inspections, worksheets, photos,
+files, bookkeeping expenses and company settings are still saved in the
+browser (localStorage) on the device in use. Sign-in also goes to Supabase: each person
 has their own email and password, there is no public sign-up, and an
 administrator adds and removes people from the account button in the header.
 The Supabase address and publishable key are read from `.env.production`

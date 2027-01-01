@@ -1,6 +1,6 @@
 import React from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { calcTotals, estimateStatus, formatDate, invoiceStatus, lineAmount, money, num, termsLabel } from '../lib/finance.js';
+import { TIERS, calcTotals, estimateStatus, formatDate, invoiceStatus, lineNet, lineRate, money, num, termsLabel } from '../lib/finance.js';
 import { btn } from './ui.jsx';
 
 // True when the app is shown inside another page (such as a preview frame),
@@ -63,6 +63,7 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
                 ) : (
                   <tr><td className="pr-4 text-slate-500">Valid until</td><td>{formatDate(doc.expires)}</td></tr>
                 )}
+                {(!isInvoice || t.tier !== 'standard') && <tr><td className="pr-4 text-slate-500">Rate tier</td><td>{TIERS[t.tier].name}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -100,8 +101,8 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
                   {l.description && <div className="text-slate-600">{l.description}</div>}
                 </td>
                 <td className="p-2 text-right">{l.qty}</td>
-                <td className="p-2 text-right">{money(l.rate)}</td>
-                <td className="p-2 pr-3 text-right font-medium">{money(lineAmount(l))}</td>
+                <td className="p-2 text-right">{money(lineRate(l, t.tier))}</td>
+                <td className="p-2 pr-3 text-right font-medium">{money(lineNet(l, t.tier))}</td>
               </tr>
             ))}
           </tbody>
@@ -120,8 +121,10 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
           </div>
           <table className="sm:w-72 shrink-0 self-start">
             <tbody>
-              <tr><td className="py-1 text-slate-600">Subtotal</td><td className="py-1 text-right">{money(t.subtotal)}</td></tr>
+              <tr><td className="py-1 text-slate-600">{t.memberDiscount !== 0 ? 'Subtotal at standard rates' : 'Subtotal'}</td><td className="py-1 text-right">{money(t.subtotal)}</td></tr>
+              {t.memberDiscount !== 0 && <tr><td className="py-1 text-slate-600">{TIERS[t.tier].name} discount</td><td className="py-1 text-right" data-testid="sheet-member-discount">{money(-t.memberDiscount)}</td></tr>}
               {t.discount > 0 && <tr><td className="py-1 text-slate-600">Discount{doc.discountType === 'percent' ? ` (${doc.discountValue}%)` : ''}</td><td className="py-1 text-right">{money(-t.discount)}</td></tr>}
+              {t.dispatchCredit > 0 && <tr><td className="py-1 text-slate-600">Dispatch fee credited</td><td className="py-1 text-right" data-testid="sheet-dispatch-credit">{money(-t.dispatchCredit)}</td></tr>}
               {(t.tax > 0 || num(doc.taxRate) > 0) && <tr><td className="py-1 text-slate-600">{company.taxLabel || 'Sales tax'} ({num(doc.taxRate)}%)</td><td className="py-1 text-right">{money(t.tax)}</td></tr>}
               <tr className="border-t-2 border-slate-800"><td className="py-2 font-bold text-base">Total</td><td className="py-2 text-right font-bold text-base" data-testid="sheet-total">{money(t.total)}</td></tr>
               {isInvoice && t.paid > 0 && <tr><td className="py-1 text-slate-600">Payments received</td><td className="py-1 text-right">{money(-t.paid)}</td></tr>}
@@ -130,11 +133,21 @@ export default function DocumentPreview({ kind, doc, company, onClose, showToast
           </table>
         </div>
 
-        {!isInvoice && (
+        {!isInvoice && doc.signature && (
+          <div className="mt-10 border border-slate-300 rounded p-4 inline-block" data-testid="sheet-signature">
+            <img src={doc.signature.image} alt="Customer signature" className="max-h-20 block" />
+            <div className="font-bold mt-1">Accepted by {doc.signature.name}</div>
+            <div className="text-xs text-slate-500">{doc.signature.atText}</div>
+          </div>
+        )}
+        {!isInvoice && !doc.signature && (
           <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 gap-8 text-slate-600">
             <div><div className="border-b border-slate-400 h-8" /><div className="text-xs mt-1">Accepted by (signature)</div></div>
             <div><div className="border-b border-slate-400 h-8" /><div className="text-xs mt-1">Date</div></div>
           </div>
+        )}
+        {!isInvoice && (
+          <p className="mt-6 text-xs text-slate-500 leading-relaxed" data-testid="sheet-fine-print">The price approved above is the price you pay. No change orders without your written approval. Anything that changes the scope is repriced and re-approved before we proceed. Rates quoted from the Spark⚡werks 2026–2027 price book.</p>
         )}
       </div>
     </div>

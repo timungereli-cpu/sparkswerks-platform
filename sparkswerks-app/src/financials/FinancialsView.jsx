@@ -27,7 +27,7 @@ const upsert = (list, doc) => (list.some((x) => x.id === doc.id) ? list.map((x) 
 // preview and payment windows that open over them.
 export default function FinancialsView({
   view, setView, clients, setClients, items, setItems, estimates, setEstimates, invoices, setInvoices,
-  entries, setEntries, company, setCompany, showToast, incoming, onIncomingDone, onOpenInspection, hasInspection, onOpenPlan, planCount,
+  entries, setEntries, company, setCompany, showToast, canEditItems = true, incoming, onIncomingDone, onOpenInspection, hasInspection, onOpenPlan, planCount,
 }) {
   const [editor, setEditor] = useState(null); // { kind, doc, isNew, startDirty }
   const [preview, setPreview] = useState(null); // { kind, doc }
@@ -57,6 +57,8 @@ export default function FinancialsView({
       lines: [],
       discountType: 'percent',
       discountValue: 0,
+      tier: 'standard',
+      dispatchCredit: false,
       taxRate: bill.taxExempt ? 0 : num(company.taxRate),
       memo: '',
       sentAt: '',
@@ -117,6 +119,7 @@ export default function FinancialsView({
         clientId: est.clientId, clientName: est.clientName, email: est.email, billTo: est.billTo, jobAddress: est.jobAddress, title: est.title,
         lines: est.lines.map((l) => ({ ...l, id: uid('ln') })),
         discountType: est.discountType, discountValue: est.discountValue, taxRate: est.taxRate,
+        tier: est.tier || 'standard', dispatchCredit: !!est.dispatchCredit,
         estimateId: est.id, memo: `From estimate ${est.number}`,
       },
     });
@@ -126,7 +129,7 @@ export default function FinancialsView({
     const fresh = blankDoc(kind, clientById(doc.clientId));
     setEditor({
       kind, isNew: true, startDirty: true,
-      doc: { ...doc, id: fresh.id, number: fresh.number, date: fresh.date, sentAt: '', lines: doc.lines.map((l) => ({ ...l, id: uid('ln') })), ...(kind === 'invoice' ? { dueDate: fresh.dueDate, terms: fresh.terms, status: 'Open', payments: [], estimateId: '' } : { expires: fresh.expires, status: 'Pending', invoiceId: undefined }) },
+      doc: { ...doc, id: fresh.id, number: fresh.number, date: fresh.date, sentAt: '', lines: doc.lines.map((l) => ({ ...l, id: uid('ln') })), ...(kind === 'invoice' ? { dueDate: fresh.dueDate, terms: fresh.terms, status: 'Open', payments: [], estimateId: '' } : { expires: fresh.expires, status: 'Pending', invoiceId: undefined, signature: null }) },
     });
   };
 
@@ -228,7 +231,7 @@ export default function FinancialsView({
         {view === 'invoices' && (
           <DocumentList kind="invoice" estimates={estimates} invoices={invoices} clients={clients} filter={filters.invoice} setFilter={(f) => setFilters((x) => ({ ...x, invoice: f }))} onNew={() => openNew('invoice')} onOpen={(id) => openDoc('invoice', id)} onAction={onAction('invoice')} />
         )}
-        {view === 'items' && <ItemsView items={items} setItems={setItems} showToast={showToast} />}
+        {view === 'items' && <ItemsView items={items} setItems={setItems} showToast={showToast} canEdit={canEditItems} />}
         {view === 'bookkeeping' && <BookkeepingView entries={entries} setEntries={setEntries} invoices={invoices} clients={clients} onOpenInvoice={(id) => openDoc('invoice', id)} showToast={showToast} />}
       </div>
 
@@ -237,7 +240,7 @@ export default function FinancialsView({
           <DocumentEditor
             key={`${editor.kind}-${editor.doc.id}`}
             kind={editor.kind} initial={editor.doc} isNew={editor.isNew} startDirty={editor.startDirty}
-            clients={clients} items={items} company={company}
+            clients={clients} items={items} company={company} canEditItems={canEditItems}
             livePayments={editorLive?.payments || []}
             onSave={(doc) => saveDoc(editor.kind, doc)}
             onClose={() => setEditor(null)}

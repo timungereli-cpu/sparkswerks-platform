@@ -1,22 +1,23 @@
 import React, { useState } from 'react';
-import { CreditCard, Eye, FileText, Plus, Search, Trash2, X } from 'lucide-react';
+import { CreditCard, Eye, FileText, Lock, Minus, Plus, Search, Trash2, X } from 'lucide-react';
 import {
-  ITEM_TYPES, getTerms, billingFor, calcTotals, contractorOf, dueDateFor, estimateStatus, formatDate, invoiceStatus,
-  isContractor, lineAmount, money, num, uid,
+  BLAZE_MONTHLY, DISPATCH_CREDIT_MIN, DISPATCH_FEE, TIERS, getTerms, billingFor, calcTotals, contractorOf, dueDateFor, estimateStatus, formatDate, invoiceStatus,
+  isContractor, lineAmount, lineNet, lineRate, memberRates, money, num, tierOf, uid,
 } from '../lib/finance.js';
+import SignaturePad from './SignaturePad.jsx';
 import ClientForm from './ClientForm.jsx';
 import ItemForm from './ItemForm.jsx';
 import { ConfirmDialog, Field, StatusBadge, btn, inputCls } from './ui.jsx';
 
 const blankLine = () => ({ id: uid('ln'), itemId: '', name: '', description: '', qty: 1, rate: '', taxable: false });
-const lineFromItem = (item) => ({ id: uid('ln'), itemId: item.id, name: item.name, description: item.description || '', qty: 1, rate: item.rate, taxable: !!item.taxable });
+const lineFromItem = (item) => ({ id: uid('ln'), itemId: item.id, name: item.name, description: item.description || '', qty: 1, rate: item.rate, taxable: !!item.taxable, ...memberRates(item) });
 
 const cellCls = 'w-full px-2 py-1.5 border border-slate-200 rounded text-base sm:text-sm bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-green-600/30 focus:border-green-600';
-const LINE_GRID = 'grid grid-cols-12 md:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_72px_104px_104px_40px_32px] gap-2';
+const LINE_GRID = 'grid grid-cols-12 md:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_128px_104px_104px_40px_32px] gap-2';
 
 // Full-screen form for one estimate or invoice.
 export default function DocumentEditor({
-  kind, initial, isNew, startDirty = false, clients, items, company, livePayments = [],
+  kind, initial, isNew, startDirty = false, clients, items, company, livePayments = [], canEditItems = true,
   onSave, onClose, onPreview, onCreateClient, onCreateItem, onReceivePayment, onDeletePayment, onConvert,
 }) {
   const isInvoice = kind === 'invoice';
@@ -25,7 +26,8 @@ export default function DocumentEditor({
   const [saved, setSaved] = useState(!isNew);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [typeFilter, setTypeFilter] = useState('All');
+  const [category, setCategory] = useState('');
+  const [confirmReopen, setConfirmReopen] = useState(false);
   const [showItemForm, setShowItemForm] = useState(false);
   const [showClientForm, setShowClientForm] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -35,7 +37,9 @@ export default function DocumentEditor({
 
   const totals = calcTotals({ ...draft, payments: livePayments });
   const status = isInvoice ? invoiceStatus({ ...draft, payments: livePayments }) : estimateStatus(draft);
-  const locked = draft.status === 'Void';
+  const tier = tierOf(draft);
+  const signed = !isInvoice && !!draft.signature;
+  const locked = draft.status === 'Void' || signed;
 
   // ----- client -----
   // `all` lets a client that was only just created be found before the list updates.
@@ -75,10 +79,15 @@ export default function DocumentEditor({
   const onLineName = (line, name) => {
     const match = items.find((i) => i.name.toLowerCase() === name.trim().toLowerCase());
     if (match && match.id !== line.itemId) {
-      updateLine(line.id, { name: match.name, itemId: match.id, description: line.description || match.description || '', rate: line.rate === '' || num(line.rate) === 0 ? match.rate : line.rate, taxable: !!match.taxable });
+      updateLine(line.id, { name: match.name, itemId: match.id, description: line.description || match.description || '', rate: line.rate === '' || num(line.rate) === 0 ? match.rate : line.rate, taxable: !!match.taxable, memberRate: undefined, memberRateInferno: undefined, ...(line.rate === '' || num(line.rate) === 0 ? memberRates(match) : {}) });
     } else {
       updateLine(line.id, { name, ...(match ? {} : { itemId: '' }) });
     }
+  };
+  const stepQty = (line, by) => {
+    const next = num(line.qty) + by;
+    if (next < 1) setLines((lines) => lines.filter((x) => x.id !== line.id));
+    else updateLine(line.id, { qty: next });
   };
   const qtyOnDoc = (itemId) => draft.lines.filter((l) => l.itemId === itemId).reduce((sum, l) => sum + num(l.qty), 0);
 
@@ -109,16 +118,49 @@ export default function DocumentEditor({
     return doc;
   };
   const saveAndClose = () => { if (save()) onClose(); };
+
+  // ----- signing -----
+  // Accepting saves at once, so a signed estimate is never left unsaved.
+  const accept = (image, name) => {
+    const now = new Date();
+    const doc = {
+      ...cleaned(),
+      status: 'Accepted',
+      signature: { image, name, at: now.toISOString(), atText: now.toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' }) },
+    };
+    const problem = validate(doc);
+    if (problem) { setError(problem); return; }
+    onSave(doc);
+    setDraft(doc);
+    setDirty(false);
+    setSaved(true);
+  };
+  const reopen = () => {
+    const doc = { ...draft, signature: null, status: 'Pending' };
+    onSave(doc);
+    setDraft(doc);
+    setDirty(false);
+    setConfirmReopen(false);
+  };
   const requestClose = () => (dirty ? setConfirmClose(true) : onClose());
 
   const q = query.trim().toLowerCase();
-  const quickItems = items
-    .filter((i) => i.active)
-    .filter((i) => typeFilter === 'All' || i.type === typeFilter)
-    .filter((i) => !q || [i.name, i.sku, i.description].some((s) => String(s).toLowerCase().includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const activeTypes = [...new Set(items.filter((i) => i.active).map((i) => i.type))];
-  const typesInUse = [...ITEM_TYPES.filter((t) => activeTypes.includes(t)), ...activeTypes.filter((t) => !ITEM_TYPES.includes(t))];
+  // The price list, by section. Items stay in price-book order; a search looks across every section.
+  const OTHER = 'Other items';
+  const activeItems = items.filter((i) => i.active);
+  const categories = [...new Set(activeItems.map((i) => i.category || OTHER))];
+  const shownCategory = categories.includes(category) ? category : categories[0] || '';
+  const quickItems = activeItems
+    .filter((i) => (q ? [i.name, i.sku, i.description, i.category, i.group].some((s) => String(s || '').toLowerCase().includes(q)) : (i.category || OTHER) === shownCategory));
+  // Rows of the same job at different sizes or access levels sit together, one button per variant.
+  const quickRows = [];
+  quickItems.forEach((i) => {
+    const key = `${i.category}|${i.group}|${i.base || i.id}`;
+    let row = quickRows.find((r) => r.key === key);
+    if (!row) { row = { key, title: i.base || i.name, sub: [q ? i.category : '', i.group].filter(Boolean).join(' · '), items: [] }; quickRows.push(row); }
+    row.items.push(i);
+  });
+  const blazeSaving = tier === 'standard' ? Math.round((totals.net - draft.lines.reduce((sum, l) => sum + lineNet(l, 'blaze'), 0)) * 100) / 100 : 0;
   const listId = `catalog-${kind}`;
 
   return (
@@ -140,7 +182,10 @@ export default function DocumentEditor({
       {/* Body */}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-6xl mx-auto p-3 sm:p-6 space-y-4">
-          {locked && <div className="bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-3">This invoice is void. It is kept for your records and no longer counts toward any balance.</div>}
+          {draft.status === 'Void' && <div className="bg-slate-200 text-slate-700 text-sm font-medium rounded-lg px-4 py-3">This invoice is void. It is kept for your records and no longer counts toward any balance.</div>}
+          {signed && <div className="flex items-center gap-2 bg-green-100 text-green-900 text-sm font-medium rounded-lg px-4 py-3" data-testid="signed-banner"><Lock size={16} className="shrink-0" /> Signed by {draft.signature.name} on {draft.signature.atText}. This estimate is locked.</div>}
+
+          <fieldset disabled={signed} className="space-y-4 min-w-0 border-0 p-0 m-0">
 
           {/* Header card */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -205,46 +250,72 @@ export default function DocumentEditor({
             </div>
           </div>
 
+          {/* Membership tier */}
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-slate-700">Fire Shield membership</h3>
+                <p className="text-xs text-slate-500">Prices are kept at the standard rate. Choosing a tier reprices every line.</p>
+              </div>
+              <div className="w-full sm:w-auto grid grid-cols-2 sm:flex rounded-lg border border-slate-300 overflow-hidden" role="group" aria-label="Membership tier">
+                {Object.entries(TIERS).map(([id, t]) => (
+                  <button key={id} type="button" disabled={locked} aria-pressed={tier === id} onClick={() => set({ tier: id })} className={`px-3 py-2.5 text-sm font-bold border-slate-300 border-b sm:border-b-0 sm:border-l sm:first:border-l-0 odd:border-r sm:odd:border-r-0 whitespace-nowrap ${tier === id ? 'bg-green-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Click to add */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h3 className="font-bold text-slate-700">Click to add</h3>
-              <div className="relative w-full sm:w-64">
+              <h3 className="font-bold text-slate-700">Click a price to add it</h3>
+              <div className="relative w-full sm:w-72">
                 <Search size={16} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input className={`${inputCls} pl-8`} placeholder="Search price list" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search price list" />
+                <input className={`${inputCls} pl-8`} type="search" placeholder="Search: breaker, recessed, EV, dock…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search price list" />
               </div>
             </div>
-            {typesInUse.length > 1 && (
-              <div className="flex gap-1.5 overflow-x-auto pb-2 mb-1">
-                {['All', ...typesInUse].map((t) => (
-                  <button key={t} type="button" onClick={() => setTypeFilter(t)} className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold border ${typeFilter === t ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}`}>{t}</button>
-                ))}
-              </div>
+            {!q && categories.length > 1 && (
+              <select className={`${inputCls} mb-3`} value={shownCategory} onChange={(e) => setCategory(e.target.value)} aria-label="Price list section">
+                {categories.map((c) => <option key={c} value={c}>{c} ({activeItems.filter((i) => (i.category || OTHER) === c).length})</option>)}
+              </select>
             )}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 max-h-64 overflow-y-auto pr-1" data-testid="quick-add">
-              {quickItems.map((item) => {
-                const n = qtyOnDoc(item.id);
-                return (
-                  <button key={item.id} type="button" disabled={locked} onClick={() => addItem(item)} className="relative text-left p-3 border border-slate-200 rounded-lg hover:border-green-600 hover:bg-green-50 transition group disabled:opacity-50">
-                    <div className="font-bold text-sm text-slate-700 group-hover:text-green-800 pr-6 leading-snug">{item.name}</div>
-                    <div className="text-xs text-slate-500">{money(item.rate)} / {item.unit}</div>
-                    {n > 0 && <span className="absolute top-2 right-2 min-w-[22px] text-center px-1.5 py-0.5 rounded-full bg-green-600 text-white text-[11px] font-bold">×{n}</span>}
-                  </button>
-                );
-              })}
-              <button type="button" disabled={locked} onClick={() => setShowItemForm(true)} className="flex items-center justify-center gap-2 p-3 border-2 border-dashed border-slate-300 rounded-lg text-sm font-bold text-slate-500 hover:border-green-600 hover:text-green-700 hover:bg-green-50 transition min-h-[60px] disabled:opacity-50">
-                <Plus size={16} /> New item
-              </button>
+            <div className="max-h-80 overflow-y-auto pr-1 divide-y divide-slate-100 border border-slate-200 rounded-lg" data-testid="quick-add">
+              {quickRows.map((row) => (
+                <div key={row.key} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                  <div className="flex-1 min-w-[180px] text-sm text-slate-800 leading-snug">
+                    {row.title}
+                    {row.sub && <span className="block text-xs text-slate-500">{row.sub}</span>}
+                  </div>
+                  {row.items.map((item) => {
+                    const n = qtyOnDoc(item.id);
+                    const now = lineRate(item, tier);
+                    const suffix = item.unit && item.unit !== 'each' ? ` / ${item.unit}` : '';
+                    return (
+                      <button key={item.id} type="button" disabled={locked} onClick={() => addItem(item)} aria-label={`Add ${item.name}, ${money(now)}${suffix}`} className="relative text-center px-3 py-1.5 min-h-[40px] border border-slate-300 rounded-md bg-slate-50 hover:border-green-600 hover:bg-green-50 transition disabled:opacity-50">
+                        {item.variant && <span className="block text-[10px] uppercase tracking-wide text-slate-500">{item.variant}</span>}
+                        <span className="font-bold text-sm text-green-800 whitespace-nowrap">{money(now)}{suffix}</span>
+                        {now !== num(item.rate) && <s className="ml-1 text-[11px] text-slate-400">{money(item.rate)}</s>}
+                        {n > 0 && <span className="absolute -top-2 -right-2 min-w-[20px] text-center px-1 py-0.5 rounded-full bg-green-600 text-white text-[10px] font-bold">×{n}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+              {quickRows.length === 0 && <p className="text-sm text-slate-400 p-3">{activeItems.length ? `Nothing matches “${query.trim()}”. Add it as a blank line below.` : 'The price list is empty.'}</p>}
             </div>
-            {quickItems.length === 0 && <p className="text-sm text-slate-400 mt-2">{items.some((i) => i.active) ? 'No items match that search.' : 'Your price list is empty. Add an item to start.'}</p>}
+            {canEditItems && (
+              <button type="button" disabled={locked} onClick={() => setShowItemForm(true)} className="mt-3 inline-flex items-center gap-2 px-3 py-2 border-2 border-dashed border-slate-300 rounded-lg text-sm font-bold text-slate-500 hover:border-green-600 hover:text-green-700 hover:bg-green-50 transition disabled:opacity-50">
+                <Plus size={16} /> New price list item
+              </button>
+            )}
           </div>
 
           {/* Lines */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
             <div className={`${LINE_GRID} hidden md:grid px-4 py-2 bg-slate-100 text-[11px] font-bold uppercase tracking-wide text-slate-500`}>
-              <div>Product / service</div><div>Description</div><div className="text-right">Qty</div><div className="text-right">Rate</div><div className="text-right">Amount</div><div className="text-center">Tax</div><div />
+              <div>Product / service</div><div>Description</div><div className="text-center">Qty</div><div className="text-right">Standard rate</div><div className="text-right">Amount</div><div className="text-center">Tax</div><div />
             </div>
-            {draft.lines.length === 0 && <p className="text-center text-slate-400 italic py-8 px-4">No line items yet. Click an item above, or add a blank line.</p>}
+            {draft.lines.length === 0 && <p className="text-center text-slate-400 italic py-8 px-4">No line items yet. Click a price above, or add a blank line for work that is not in the book.</p>}
             {draft.lines.map((l, idx) => (
               <div key={l.id} className={`${LINE_GRID} items-start px-3 md:px-4 py-3 md:py-2 border-t border-slate-100`} data-testid="line">
                 <div className="col-span-12 md:col-auto">
@@ -253,17 +324,22 @@ export default function DocumentEditor({
                 <div className="col-span-12 md:col-auto">
                   <input className={cellCls} value={l.description} onChange={(e) => updateLine(l.id, { description: e.target.value })} placeholder="Description" aria-label={`Line ${idx + 1} description`} disabled={locked} />
                 </div>
-                <div className="col-span-3 md:col-auto">
-                  <span className="md:hidden block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Qty</span>
-                  <input className={`${cellCls} text-right`} type="number" inputMode="decimal" step="any" value={l.qty} onChange={(e) => updateLine(l.id, { qty: e.target.value })} placeholder="Qty" aria-label={`Line ${idx + 1} quantity`} disabled={locked} />
-                </div>
                 <div className="col-span-4 md:col-auto">
-                  <span className="md:hidden block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Rate</span>
-                  <input className={`${cellCls} text-right`} type="number" inputMode="decimal" step="any" value={l.rate} onChange={(e) => updateLine(l.id, { rate: e.target.value })} placeholder="Rate" aria-label={`Line ${idx + 1} rate`} disabled={locked} />
+                  <span className="md:hidden block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Qty</span>
+                  <div className="flex items-stretch">
+                    <button type="button" className="px-1.5 sm:px-2 border border-r-0 border-slate-200 rounded-l bg-slate-50 text-slate-600 hover:bg-green-50 disabled:opacity-40" onClick={() => stepQty(l, -1)} aria-label={`Line ${idx + 1} fewer`} disabled={locked}><Minus size={14} /></button>
+                    <input className={`${cellCls} text-center rounded-none min-w-0 !px-1`} type="number" inputMode="decimal" step="any" value={l.qty} onChange={(e) => updateLine(l.id, { qty: e.target.value })} placeholder="Qty" aria-label={`Line ${idx + 1} quantity`} disabled={locked} />
+                    <button type="button" className="px-1.5 sm:px-2 border border-l-0 border-slate-200 rounded-r bg-slate-50 text-slate-600 hover:bg-green-50 disabled:opacity-40" onClick={() => stepQty(l, 1)} aria-label={`Line ${idx + 1} more`} disabled={locked}><Plus size={14} /></button>
+                  </div>
+                </div>
+                <div className="col-span-3 md:col-auto">
+                  <span className="md:hidden block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Std rate</span>
+                  <input className={`${cellCls} text-right`} type="number" inputMode="decimal" step="any" value={l.rate} onChange={(e) => updateLine(l.id, { rate: e.target.value, memberRate: undefined, memberRateInferno: undefined })} placeholder="Rate" aria-label={`Line ${idx + 1} rate`} disabled={locked} />
                 </div>
                 <div className="col-span-3 md:col-auto text-right">
                   <span className="md:hidden block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Amount</span>
-                  <div className="font-bold text-slate-800 py-1.5 truncate" data-testid="line-amount">{money(lineAmount(l))}</div>
+                  <div className="font-bold text-slate-800 pt-1.5 text-sm sm:text-base whitespace-nowrap" data-testid="line-amount">{money(lineNet(l, tier))}</div>
+                  {lineNet(l, tier) !== lineAmount(l) && <s className="block text-[11px] text-slate-400">{money(lineAmount(l))}</s>}
                 </div>
                 <div className="col-span-1 md:col-auto flex flex-col items-center">
                   <span className="md:hidden block text-[10px] font-bold uppercase tracking-wide text-slate-400 mb-0.5">Tax</span>
@@ -276,7 +352,7 @@ export default function DocumentEditor({
             ))}
             <datalist id={listId}>{items.filter((i) => i.active).map((i) => <option key={i.id} value={i.name} />)}</datalist>
             <div className="flex flex-wrap gap-2 px-3 md:px-4 py-3 border-t border-slate-100 bg-slate-50">
-              <button type="button" className={btn.small} onClick={() => setLines((lines) => [...lines, blankLine()])} disabled={locked}><Plus size={14} /> Add blank line</button>
+              <button type="button" className={btn.small} onClick={() => setLines((lines) => [...lines, blankLine()])} disabled={locked}><Plus size={14} /> Add a custom line</button>
               {draft.lines.length > 0 && <button type="button" className={btn.small} onClick={() => setLines(() => [])} disabled={locked}>Clear all lines</button>}
             </div>
           </div>
@@ -284,8 +360,8 @@ export default function DocumentEditor({
           {/* Notes and totals */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-3">
-              <Field label={`Message on ${isInvoice ? 'invoice' : 'estimate'}`} hint="The client sees this.">
-                <textarea className={inputCls} rows={3} value={draft.message || ''} onChange={(e) => set({ message: e.target.value })} />
+              <Field label={`Notes on ${isInvoice ? 'invoice' : 'estimate'}`} hint="The client sees this. Scope, access conditions, what is excluded.">
+                <textarea className={inputCls} rows={4} value={draft.message || ''} onChange={(e) => set({ message: e.target.value })} />
               </Field>
               <Field label="Internal memo" hint="Only you see this.">
                 <textarea className={inputCls} rows={2} value={draft.memo || ''} onChange={(e) => set({ memo: e.target.value })} />
@@ -293,7 +369,8 @@ export default function DocumentEditor({
             </div>
 
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 text-sm">
-              <div className="flex justify-between py-1.5"><span className="text-slate-600">Subtotal</span><span className="font-bold" data-testid="subtotal">{money(totals.subtotal)}</span></div>
+              <div className="flex justify-between py-1.5"><span className="text-slate-600">Subtotal at standard rates</span><span className="font-bold" data-testid="subtotal">{money(totals.subtotal)}</span></div>
+              {totals.memberDiscount !== 0 && <div className="flex justify-between py-1.5 text-green-700"><span>{TIERS[tier].name} discount</span><span className="font-bold" data-testid="member-discount">{money(-totals.memberDiscount)}</span></div>}
               <div className="flex items-center justify-between gap-2 py-1.5">
                 <div className="flex items-center gap-2">
                   <span className="text-slate-600">Discount</span>
@@ -306,6 +383,13 @@ export default function DocumentEditor({
                 <span className="font-bold" data-testid="discount">{totals.discount ? money(-totals.discount) : money(0)}</span>
               </div>
               <div className="flex items-center justify-between gap-2 py-1.5">
+                <label className="flex items-center gap-2 text-slate-600">
+                  <input type="checkbox" className="h-4 w-4 accent-green-600" checked={!!draft.dispatchCredit} onChange={(e) => set({ dispatchCredit: e.target.checked })} disabled={locked} aria-label="Credit the dispatch fee" />
+                  <span>Credit the {money(DISPATCH_FEE)} dispatch fee{draft.dispatchCredit && !totals.dispatchCreditOk ? <span className="text-slate-400"> (needs {money(DISPATCH_CREDIT_MIN)} or more)</span> : null}</span>
+                </label>
+                <span className={`font-bold ${totals.dispatchCredit ? 'text-green-700' : ''}`} data-testid="dispatch-credit">{money(-totals.dispatchCredit)}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5">
                 <div className="flex items-center gap-2">
                   <span className="text-slate-600">{company.taxLabel || 'Sales tax'}</span>
                   <input className="w-20 px-2 py-1 border border-slate-300 rounded text-base sm:text-sm text-right bg-white" type="number" inputMode="decimal" min="0" step="any" value={draft.taxRate} onChange={(e) => set({ taxRate: e.target.value })} aria-label="Tax rate percent" disabled={locked} />
@@ -315,6 +399,9 @@ export default function DocumentEditor({
               </div>
               <div className="text-xs text-slate-400 text-right pb-1">Taxed on {money(totals.taxable)} of ticked lines, after discount</div>
               <div className="flex justify-between py-2 border-t border-slate-200 text-base"><span className="font-bold text-slate-800">Total</span><span className="font-bold" data-testid="total">{money(totals.total)}</span></div>
+              {blazeSaving >= BLAZE_MONTHLY && (
+                <div className="mt-2 bg-green-50 border-l-2 border-green-600 px-3 py-2 text-slate-700" data-testid="blaze-prompt">Fire Shield <b className="text-green-700">Blaze</b> would take <b className="text-green-700">{money(blazeSaving)}</b> off this quote today — more than the {money(BLAZE_MONTHLY)} monthly membership, and the dispatch fee is waived from the next visit on.</div>
+              )}
 
               {isInvoice && (
                 <>
@@ -337,6 +424,29 @@ export default function DocumentEditor({
               )}
             </div>
           </div>
+          </fieldset>
+
+          {/* Sign on the spot */}
+          {!isInvoice && draft.status !== 'Invoiced' && (signed || draft.lines.length > 0) && (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 max-w-xl" data-testid="sign-card">
+              <h3 className="font-bold text-slate-700 mb-3">{signed ? 'Accepted' : `Accept and sign · ${money(totals.total)}`}</h3>
+              {signed ? (
+                <div className="space-y-3">
+                  <img src={draft.signature.image} alt="Customer signature" className="max-h-24 bg-white border border-slate-200 rounded" />
+                  <div>
+                    <div className="font-bold text-slate-800">Accepted by {draft.signature.name}</div>
+                    <div className="text-xs text-slate-500">{draft.signature.atText}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={btn.primary} onClick={() => onPreview({ ...draft, payments: livePayments })}><Eye size={16} /> Customer copy (print or save PDF)</button>
+                    <button type="button" className={btn.small} onClick={() => setConfirmReopen(true)}>Reopen for edits</button>
+                  </div>
+                </div>
+              ) : (
+                <SignaturePad onAccept={accept} />
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -369,6 +479,15 @@ export default function DocumentEditor({
           contractors={clients.filter(isContractor)}
           onClose={() => setShowClientForm(false)}
           onSave={(client) => { onCreateClient(client); applyClient(client, [...clients, client]); setShowClientForm(false); }}
+        />
+      )}
+      {confirmReopen && (
+        <ConfirmDialog
+          title="Reopen this signed estimate?"
+          message="Reopening clears the signature. The customer will need to sign again."
+          confirmLabel="Clear signature and reopen"
+          onCancel={() => setConfirmReopen(false)}
+          onConfirm={reopen}
         />
       )}
       {confirmClose && (

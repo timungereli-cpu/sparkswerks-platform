@@ -12,7 +12,8 @@ import {
   PenTool, CreditCard, PieChart, Users, ArrowRight, UserPlus, Pencil, Camera
 } from 'lucide-react';
 import { storageAvailable, usePersistentState } from './lib/storage.js';
-import { AccountButton } from './auth/AuthGate.jsx';
+import { AccountButton, useAuth } from './auth/AuthGate.jsx';
+import { dismissSyncProblem, sharedOn, useSharedState, useSyncStatus } from './lib/shared.js';
 import { appList } from './lib/lists.js';
 import { DEFAULT_COMPANY, calcTotals, contractorOf, money, todayISO, uid, normalizeClients, normalizeEstimates, normalizeInvoices, normalizeItems, salesSummary } from './lib/finance.js';
 import FinancialsView from './financials/FinancialsView.jsx';
@@ -48,17 +49,6 @@ const INITIAL_CLIENTS = [
     { id: 1, name: "John Doe", address: "123 Maple Dr", email: "john@example.com", phone: "555-0101" },
     { id: 2, name: "Jane Smith", address: "456 Oak Ln", email: "jane@example.com", phone: "555-0102" },
     { id: 3, name: "Luxury Estate", address: "789 Pine Blvd", email: "manager@estate.com", phone: "555-0103" }
-];
-
-const INITIAL_SERVICE_ITEMS = [
-    { id: 'srv_1', name: 'Service Call (Diagnostic)', cost: 150 },
-    { id: 'srv_2', name: 'Install Duplex Receptacle', cost: 75 },
-    { id: 'srv_3', name: 'Install Ceiling Fan', cost: 200 },
-    { id: 'srv_4', name: 'Panel Upgrade (200A)', cost: 2500 },
-    { id: 'srv_5', name: 'EV Charger Circuit', cost: 800 },
-    { id: 'srv_6', name: 'Recessed Light Install', cost: 120 },
-    { id: 'mat_1', name: '14/2 Romex (250ft)', cost: 180 },
-    { id: 'mat_2', name: 'Breaker 20A', cost: 15 },
 ];
 
 const INITIAL_CONTRACT_CLAUSES = [
@@ -165,16 +155,21 @@ export default function SparkswerksBusinessSuite() {
   const [operationsView, setOperationsView] = useState('contracts'); // contracts, inspections, inventory
   const [financialView, setFinancialView] = useState('estimates'); // clients, estimates, invoices, items, bookkeeping
   const [notification, setNotification] = useState(null);
+  // Sign-in is off in the preview; there everyone may edit the price list.
+  const auth = useAuth();
+  const canEditItems = !auth || auth.member.role === 'admin';
+  const sync = useSyncStatus();
+  useEffect(() => { if (sync.problem) { setNotification(sync.problem); dismissSyncProblem(); } }, [sync.problem]);
   
   // Project State (Shared)
   const [projectName, setProjectName] = useState('New Project');
   
   // DATA STATE
-  const [clients, setClients] = usePersistentState('clients', INITIAL_CLIENTS, normalizeClients);
+  const [clients, setClients] = useSharedState('clients', INITIAL_CLIENTS, normalizeClients);
   const [contractClientId, setContractClientId] = usePersistentState('contractClientId', null);
   const contractClient = clients.find(c => String(c.id) === String(contractClientId)) || clients[0];
-  const [serviceItems, setServiceItems] = usePersistentState('serviceItems', INITIAL_SERVICE_ITEMS, normalizeItems);
-  const [company, setCompany] = usePersistentState('company', DEFAULT_COMPANY);
+  const [serviceItems, setServiceItems] = useSharedState('serviceItems', [], normalizeItems);
+  const [company, setCompany] = usePersistentState('company', DEFAULT_COMPANY, (c) => (c.name === 'Sparkswerks Electric LLC' ? { ...c, name: DEFAULT_COMPANY.name } : c));
   const [contractClauses, setContractClauses] = usePersistentState('contractClauses', INITIAL_CONTRACT_CLAUSES);
   
   // Planner State
@@ -215,8 +210,8 @@ export default function SparkswerksBusinessSuite() {
   const [lastMousePos, setLastMousePos] = useState({ x: 0, y: 0 });
 
   // Financials State
-  const [estimates, setEstimates] = usePersistentState('estimates', [], normalizeEstimates);
-  const [invoices, setInvoices] = usePersistentState('invoices', [], normalizeInvoices);
+  const [estimates, setEstimates] = useSharedState('estimates', [], normalizeEstimates);
+  const [invoices, setInvoices] = useSharedState('invoices', [], normalizeInvoices);
   const [bookkeepingEntries, setBookkeepingEntries] = usePersistentState('bookkeepingEntries', [
       { id: 1, date: '2025-01-02', desc: 'Home Depot - Materials', amount: -450.00, type: 'expense' },
       { id: 2, date: '2025-01-05', desc: 'Gas Station', amount: -65.00, type: 'expense' }
@@ -1150,9 +1145,9 @@ export default function SparkswerksBusinessSuite() {
           <div className="bg-yellow-500 p-2 rounded text-slate-900 font-bold hidden sm:block">SB</div>
           <div className="flex flex-col">
             <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView('dashboard')}>
-              <span className="font-bold text-lg">Sparkswerks Business</span>
+              <span className="font-bold text-lg">Spark⚡werks Business</span>
             </div>
-            <span className="text-[10px] text-slate-400">Suite v4.0 · {storageAvailable ? 'Saved on this device' : 'Not saving: browser storage is off'}</span>
+            <span className="text-[10px] text-slate-400">Suite v4.0 · {!storageAvailable ? 'Not saving: browser storage is off' : !sharedOn ? 'Saved on this device' : sync.pending ? `${sync.pending} change${sync.pending === 1 ? '' : 's'} waiting to send` : sync.offline ? 'Offline: working from this device' : 'Shared data up to date'}</span>
           </div>
         </div>
 
@@ -1187,6 +1182,7 @@ export default function SparkswerksBusinessSuite() {
                   entries={bookkeepingEntries} setEntries={setBookkeepingEntries}
                   company={company} setCompany={setCompany}
                   showToast={showToast}
+                  canEditItems={canEditItems}
                   incoming={incoming} onIncomingDone={() => setIncoming(null)}
                   onOpenInspection={(clientId) => { startInspection(clientId); setOperationsView('inspections'); setCurrentView('operations'); }}
                   hasInspection={(clientId) => !!latestInspection(inspectionLog, clientId)}

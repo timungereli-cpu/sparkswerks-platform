@@ -81,7 +81,7 @@ export const dueDateFor = (dateIso, termsId) => {
 };
 
 export const DEFAULT_COMPANY = {
-  name: 'Sparkswerks Electric LLC',
+  name: 'Spark\u26A1werks Electrical Service',
   street: '',
   cityStateZip: '',
   phone: '',
@@ -99,23 +99,64 @@ export const DEFAULT_COMPANY = {
 
 // ---------- totals ----------
 
+// Amount at the standard (non-member) rate.
 export const lineAmount = (line) => round2(num(line.qty) * num(line.rate));
+
+// ---------- Fire Shield membership ----------
+
+// Every price is stored at the standard rate. A member tier takes its percentage
+// off each line, then rounds: whole-dollar prices to the dollar, others to the cent.
+export const TIERS = {
+  standard: { d: 0, name: 'Non-member', label: 'Non-member' },
+  spark: { d: 0.1, name: 'Fire Shield Spark', label: 'Spark 10%' },
+  blaze: { d: 0.12, name: 'Fire Shield Blaze', label: 'Blaze 12%' },
+  inferno: { d: 0.15, name: 'Fire Shield Inferno', label: 'Inferno 15%' },
+};
+export const tierOf = (doc) => (doc && TIERS[doc.tier] ? doc.tier : 'standard');
+export const DISPATCH_FEE = 49;
+export const DISPATCH_CREDIT_MIN = 249;
+export const BLAZE_MONTHLY = 59;
+
+export const tierPrice = (rate, d) => {
+  const n = num(rate);
+  if (!d) return n;
+  return Number.isInteger(n) ? Math.round(n * (1 - d)) : Math.round(n * (1 - d) * 100) / 100;
+};
+
+// What one unit of a line costs at a tier. Service-rate items carry a fixed
+// member amount (`memberRate`, and `memberRateInferno` where Inferno differs)
+// that replaces the percentage.
+export const lineRate = (line, tier = 'standard') => {
+  if (tier === 'standard' || !TIERS[tier]) return num(line.rate);
+  if (tier === 'inferno' && line.memberRateInferno != null && line.memberRateInferno !== '') return num(line.memberRateInferno);
+  if (line.memberRate != null && line.memberRate !== '') return num(line.memberRate);
+  return tierPrice(line.rate, TIERS[tier].d);
+};
+export const lineNet = (line, tier = 'standard') => round2(num(line.qty) * lineRate(line, tier));
 
 // Discount comes off before tax, spread evenly across the lines, so tax is only
 // charged on the discounted price of the taxable lines.
 export const calcTotals = (doc) => {
   const lines = doc.lines || [];
+  const tier = tierOf(doc);
+  // `subtotal` is at standard rates; `net` is after the member tier.
   const subtotal = round2(lines.reduce((sum, l) => sum + lineAmount(l), 0));
-  const taxableSubtotal = round2(lines.filter((l) => l.taxable).reduce((sum, l) => sum + lineAmount(l), 0));
+  const net = round2(lines.reduce((sum, l) => sum + lineNet(l, tier), 0));
+  const memberDiscount = round2(subtotal - net);
+  const taxableSubtotal = round2(lines.filter((l) => l.taxable).reduce((sum, l) => sum + lineNet(l, tier), 0));
   const discountValue = Math.max(0, num(doc.discountValue));
-  const rawDiscount = doc.discountType === 'amount' ? discountValue : (subtotal * Math.min(discountValue, 100)) / 100;
-  const discount = round2(Math.min(Math.max(rawDiscount, 0), Math.max(subtotal, 0)));
-  const keep = subtotal > 0 ? 1 - discount / subtotal : 1;
+  const rawDiscount = doc.discountType === 'amount' ? discountValue : (net * Math.min(discountValue, 100)) / 100;
+  const discount = round2(Math.min(Math.max(rawDiscount, 0), Math.max(net, 0)));
+  const afterDiscount = round2(net - discount);
+  // The business-hours dispatch fee is credited toward approved work of $249 or more.
+  const dispatchCreditOk = afterDiscount >= DISPATCH_CREDIT_MIN;
+  const dispatchCredit = doc.dispatchCredit && dispatchCreditOk ? DISPATCH_FEE : 0;
+  const keep = net > 0 ? (afterDiscount - dispatchCredit) / net : 1;
   const taxable = round2(taxableSubtotal * keep);
   const tax = round2((taxable * Math.max(0, num(doc.taxRate))) / 100);
-  const total = round2(subtotal - discount + tax);
+  const total = round2(afterDiscount - dispatchCredit + tax);
   const paid = round2((doc.payments || []).reduce((sum, p) => sum + num(p.amount), 0));
-  return { subtotal, taxableSubtotal, discount, taxable, tax, total, paid, balance: round2(total - paid) };
+  return { tier, subtotal, net, memberDiscount, taxableSubtotal, discount, dispatchCredit, dispatchCreditOk, taxable, tax, total, paid, balance: round2(total - paid) };
 };
 
 // ---------- statuses ----------
@@ -209,6 +250,12 @@ export const normalizeClient = (c) => ({
 });
 export const normalizeClients = (list) => (Array.isArray(list) ? list.map(normalizeClient) : []);
 
+// Fixed Fire Shield member amounts, kept only where an item has them.
+export const memberRates = (x) => ({
+  ...(x.memberRate != null && x.memberRate !== '' ? { memberRate: num(x.memberRate) } : {}),
+  ...(x.memberRateInferno != null && x.memberRateInferno !== '' ? { memberRateInferno: num(x.memberRateInferno) } : {}),
+});
+
 // The first version stored the selling price in `cost`. Now `rate` is the price
 // charged and `cost` is what the item costs the business.
 export const normalizeItem = (i) => {
@@ -225,6 +272,12 @@ export const normalizeItem = (i) => {
     unit: i.unit || 'each',
     taxable: i.taxable ?? type === 'Material',
     active: i.active ?? true,
+    // Price book: section, table heading, row name and column it came from.
+    category: i.category || '',
+    group: i.group || '',
+    base: i.base || '',
+    variant: i.variant || '',
+    ...memberRates(i),
   };
 };
 export const normalizeItems = (list) => (Array.isArray(list) ? list.map(normalizeItem) : []);
@@ -237,6 +290,7 @@ const normalizeLine = (l) => ({
   qty: l.qty ?? 1,
   rate: l.rate ?? 0,
   taxable: !!l.taxable,
+  ...memberRates(l),
 });
 
 // First-version documents had a client name, a locale date string, and a flat

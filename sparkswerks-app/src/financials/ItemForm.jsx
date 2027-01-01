@@ -23,7 +23,10 @@ export default function ItemForm({ item, onSave, onClose }) {
     if (!form.name.trim()) return setError('Give the item a name.');
     if (form.rate === '' || rate < 0) return setError('Enter the price you charge. Use 0 if it varies by job.');
     if (cost < 0) return setError('Cost cannot be negative.');
-    onSave({ ...form, id: item?.id ?? uid('it'), name: form.name.trim(), sku: form.sku.trim(), description: form.description.trim(), rate: round2(rate), cost: round2(cost) });
+    const name = form.name.trim();
+    // A renamed price-book item is shown under its new name, not the row it was imported from.
+    const renamed = item && item.name !== name ? { base: name, variant: '' } : {};
+    onSave({ ...form, ...renamed, category: String(form.category || '').trim(), id: item?.id ?? uid('it'), name, sku: form.sku.trim(), description: form.description.trim(), rate: round2(rate), cost: round2(cost) });
   };
 
   return (
@@ -40,6 +43,9 @@ export default function ItemForm({ item, onSave, onClose }) {
       <form id="item-form" onSubmit={save} className="grid grid-cols-2 gap-3">
         <Field label="Name" className="col-span-2">
           <input className={inputCls} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Install GFCI receptacle" autoFocus />
+        </Field>
+        <Field label="Section" hint="Groups the item on estimates, e.g. Recessed Lighting." className="col-span-2">
+          <input className={inputCls} value={form.category || ''} onChange={(e) => set({ category: e.target.value })} placeholder="Optional" />
         </Field>
         <Field label="Type">
           <select

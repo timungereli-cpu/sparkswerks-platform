@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { KeyRound, LogOut, Trash2, UserPlus, UserRound, X } from 'lucide-react';
-import { authConfigured, authOff, supabase, team } from './supabase.js';
+import { authConfigured, authOff, authSession, supabase, team } from './supabase.js';
+import { clearSharedCaches } from '../lib/shared.js';
 
 // The sign-in screen in front of the app, and the account window behind the
 // header's account button. Only people on the team list get in: an account
@@ -50,7 +51,7 @@ const Shell = ({ title, children }) => (
       <div className="flex items-center gap-3 bg-slate-800 px-6 py-5 text-white">
         <div className="rounded bg-yellow-500 p-2 font-bold text-slate-900">SB</div>
         <div>
-          <div className="text-lg font-bold leading-tight">Sparkswerks Business</div>
+          <div className="text-lg font-bold leading-tight">Spark⚡werks Business</div>
           <div className="text-xs text-slate-300">{title}</div>
         </div>
       </div>
@@ -326,8 +327,11 @@ export default function AuthGate({ children }) {
   const signOut = useCallback(async () => {
     setShowAccount(false);
     writeCache(null);
+    clearSharedCaches();
     await supabase.auth.signOut({ scope: 'local' });
   }, []);
+
+  authSession.member = member || null;
 
   if (authOff) return children;
   if (!authConfigured) return <Message title="Sign-in is not set up"><p>This copy of the app was built without its sign-in settings, so it cannot be opened. Rebuild it with the Supabase address and key in place.</p></Message>;
@@ -336,7 +340,7 @@ export default function AuthGate({ children }) {
   if (!member) {
     return (
       <Message title="No access">
-        <p>{session.user.email} is not on the Sparkswerks team list, or the list could not be checked. Ask your administrator, or check your connection.</p>
+        <p>{session.user.email} is not on the Spark⚡werks team list, or the list could not be checked. Ask your administrator, or check your connection.</p>
         <div className="flex gap-2">
           <button type="button" className={plainClass} onClick={checkMember}>Try again</button>
           <button type="button" className={plainClass} onClick={signOut}>Sign out</button>
