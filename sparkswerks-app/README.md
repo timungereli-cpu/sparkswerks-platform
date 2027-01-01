@@ -42,14 +42,15 @@ Built with Vite, styled with Tailwind CSS 3 (plus `tailwindcss-animate`), with
 - `supabase/`: the accounts side. `migrations/` is the team list table,
   `functions/team/` adds, removes and resets accounts for administrators.
 
-The price list, clients, estimates and invoices are shared: they live in the
+The price list, clients, estimates, invoices, worksheets and worksheet photos are shared: they live in the
 Supabase database (`records` table, see `supabase/migrations/`), load only
 after sign-in, and are kept in step on every device by `src/lib/shared.js`,
 which also lets the app work with no signal and send changes later. Only an
 administrator can change the price list. The price book itself is never in
-this repository or in the built files. Plans, inspections, worksheets, photos,
-files, bookkeeping expenses and company settings are still saved in the
-browser (localStorage) on the device in use. Sign-in also goes to Supabase: each person
+this repository or in the built files. Worksheet pictures are kept in the private `photos` storage bucket, with a
+copy on each device that has shown them. Plans, inspections and their room
+photos, client files, bookkeeping expenses and company settings are still
+saved in the browser (localStorage) on the device in use. Sign-in also goes to Supabase: each person
 has their own email and password, there is no public sign-up, and an
 administrator adds and removes people from the account button in the header.
 The Supabase address and publishable key are read from `.env.production`

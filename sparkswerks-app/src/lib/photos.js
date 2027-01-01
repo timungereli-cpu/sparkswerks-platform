@@ -2,11 +2,18 @@ import { useSyncExternalStore } from 'react';
 import { deleteFile, getFile, putFile } from './fileStore.js';
 import { uid } from './finance.js';
 import { STORAGE_PREFIX, loadSaved, storageAvailable } from './storage.js';
+import { plainCollection, sharedOn } from './shared.js';
+import { authSession, supabase } from '../auth/supabase.js';
 
 // Photos taken on the job. Each belongs to one owner: a worksheet
 // ("ws:<worksheet id>") or a room of one inspection
 // ("room:<inspection id>:<room id>"). Its details are saved with the rest of
 // the app's data; the picture itself goes to fileStore.js, like other files.
+//
+// Worksheet photos are shared between devices when sign-in is on: their details
+// travel with the other shared records and the pictures are kept in the
+// `photos` storage bucket, with a copy on each device that has shown them.
+// Room photos stay on the device, because inspections do.
 
 export const PHOTO_ACCEPT = 'image/*';
 export const MAX_PHOTO_BYTES = 40 * 1024 * 1024;
@@ -16,9 +23,21 @@ const MAX_SIDE = 2000;
 export const worksheetOwner = (worksheetId) => `ws:${worksheetId}`;
 export const roomOwner = (inspectionId, roomId) => `room:${inspectionId}:${roomId}`;
 
-let photos = loadSaved('photos', []);
-if (!Array.isArray(photos)) photos = [];
-photos = photos.filter((p) => p && p.id && p.owner);
+const BUCKET = 'photos';
+const UPLOADS = 'sparkswerks.photoUploads';
+const isShared = (p) => sharedOn && String(p.owner).startsWith('ws:');
+const pathOf = (p) => p.path || `${p.id}.jpg`;
+
+let saved = loadSaved('photos', []);
+if (!Array.isArray(saved)) saved = [];
+saved = saved.filter((p) => p && p.id && p.owner);
+// On this device only.
+let localRows = saved.filter((p) => !isShared(p));
+// Worksheet photos saved here before photos were shared; sent up at the first sign-in.
+let legacy = saved.filter(isShared);
+let sharedRows = [];
+let store = null;
+let photos = saved;
 // viewing: a photo id. locked: the viewer shows it without caption or delete controls.
 let ui = { viewing: null, locked: false };
 let version = 0;
@@ -35,12 +54,70 @@ const emit = () => {
 const persist = () => {
   if (!storageAvailable) return;
   try {
-    window.localStorage.setItem(STORAGE_PREFIX + 'photos', JSON.stringify(photos));
+    window.localStorage.setItem(STORAGE_PREFIX + 'photos', JSON.stringify(sharedOn ? [...localRows, ...legacy] : photos));
   } catch (err) {
     // Out of space: the list still works for this session.
   }
 };
-const setPhotos = (next) => { photos = next; persist(); emit(); };
+const setPhotos = (next) => {
+  photos = next;
+  if (store) {
+    const old = new Set(legacy.map((p) => p.id));
+    localRows = next.filter((p) => !isShared(p));
+    legacy = next.filter((p) => old.has(p.id));
+    sharedRows = next.filter((p) => isShared(p) && !old.has(p.id));
+    store.set(sharedRows);
+  }
+  persist();
+  emit();
+};
+
+// ---------- sending pictures to shared storage ----------
+
+const readQueue = () => { try { const q = JSON.parse(window.localStorage.getItem(UPLOADS)); return Array.isArray(q) ? q : []; } catch (err) { return []; } };
+const writeQueue = (q) => { try { window.localStorage.setItem(UPLOADS, JSON.stringify(q)); } catch (err) { /* retried next time */ } };
+const queueUpload = (id) => { const q = readQueue(); if (!q.includes(id)) writeQueue([...q, id]); };
+let uploading = false;
+const processUploads = async () => {
+  if (!supabase || !authSession.member || uploading) return;
+  uploading = true;
+  try {
+    for (const id of readQueue()) {
+      const photo = photos.find((p) => p.id === id);
+      const blob = photo ? await getFile(id).catch(() => null) : null;
+      if (photo && blob) {
+        const { error } = await supabase.storage.from(BUCKET).upload(pathOf(photo), blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+        if (error) break; // no signal, most likely: try again later
+      }
+      writeQueue(readQueue().filter((x) => x !== id));
+    }
+  } finally {
+    uploading = false;
+  }
+};
+
+if (sharedOn) {
+  store = plainCollection('photos', (rows) => {
+    let next = rows;
+    if (legacy.length && authSession.member) {
+      const fresh = legacy.filter((l) => !rows.some((r) => r.id === l.id));
+      legacy = [];
+      if (fresh.length) {
+        fresh.forEach((p) => queueUpload(p.id));
+        next = [...rows, ...fresh];
+        store.set(next);
+      }
+      persist();
+    }
+    sharedRows = next;
+    photos = [...localRows, ...legacy, ...sharedRows];
+    emit();
+    processUploads();
+  });
+  sharedRows = store.get();
+  photos = [...localRows, ...legacy, ...sharedRows];
+  if (typeof window !== 'undefined') window.addEventListener('online', () => { urls.forEach((url, id) => { if (url === '') urls.delete(id); }); processUploads(); emit(); });
+}
 
 // Re-renders a component whenever photos, their pictures or the viewer change.
 export const usePhotos = () => useSyncExternalStore(subscribe, () => version);
@@ -83,11 +160,22 @@ const loading = new Set();
 
 // The URL if it is ready, otherwise '' (it starts loading, and everything redraws when it arrives).
 // `undefined` means still loading; '' means the picture is missing.
+// The picture from this device, or for a shared photo from storage (then kept on the device).
+const fetchBlob = async (id) => {
+  const local = await getFile(id).catch(() => null);
+  if (local) return local;
+  const photo = photos.find((p) => p.id === id);
+  if (!photo || !isShared(photo) || !supabase) return null;
+  const { data } = await supabase.storage.from(BUCKET).download(pathOf(photo)).catch(() => ({ data: null }));
+  if (data) putFile(id, data);
+  return data || null;
+};
+
 export const photoUrl = (id) => {
   if (urls.has(id)) return urls.get(id);
   if (!loading.has(id)) {
     loading.add(id);
-    getFile(id).catch(() => null).then((blob) => {
+    fetchBlob(id).catch(() => null).then((blob) => {
       urls.set(id, blob ? URL.createObjectURL(blob) : '');
       loading.delete(id);
       emit();
@@ -95,7 +183,7 @@ export const photoUrl = (id) => {
   }
   return undefined;
 };
-export const photoBlob = (id) => getFile(id);
+export const photoBlob = (id) => fetchBlob(id);
 
 // ---------- changes ----------
 
@@ -120,7 +208,11 @@ export const addPhotos = async (owner, files, onProgress) => {
       skipped.push(file.name || 'file');
     }
   }
-  if (added.length) setPhotos([...photos, ...added]);
+  if (added.length) {
+    if (store) added.filter(isShared).forEach((p) => queueUpload(p.id));
+    setPhotos([...photos, ...added]);
+    processUploads();
+  }
   return { added: added.length, kept: added.filter((p) => p.kept).length, skipped };
 };
 
@@ -141,6 +233,11 @@ const forget = (list) => {
     urls.delete(p.id);
     deleteFile(p.id);
   });
+  const gone = list.filter(isShared);
+  if (gone.length && supabase) {
+    writeQueue(readQueue().filter((id) => !gone.some((p) => p.id === id)));
+    supabase.storage.from(BUCKET).remove(gone.map(pathOf)).catch(() => {});
+  }
 };
 export const removePhoto = (id) => {
   const gone = photos.filter((p) => p.id === id);
